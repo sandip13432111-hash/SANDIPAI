@@ -1,0 +1,6 @@
+{
+  "name": "SANDIP AI",
+  "description": "Smart AI assistant featuring chat, image generation, voice chat, PDF reading, and coding tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

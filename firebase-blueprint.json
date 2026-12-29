@@ -1,0 +1,191 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Basic directory profile for a signed-in SANDIP AI user, used by the verified admin dashboard.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated user UID."
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified Google account email matching request.auth.token.email."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google Sign-In."
+        },
+        "photoUrl": {
+          "type": "string",
+          "description": "Optional Google profile photo URL."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when profile was first created."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest app session."
+        }
+      },
+      "required": ["userId", "email", "displayName", "createdAt", "lastSeenAt"]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Global live controls and announcement banner managed exclusively by the verified admin.",
+      "type": "object",
+      "properties": {
+        "announcement": {
+          "type": "string",
+          "description": "Optional banner text displayed on the Home screen."
+        },
+        "announcementEnabled": {
+          "type": "boolean",
+          "description": "Whether the Home announcement banner is shown."
+        },
+        "voiceStudioEnabled": {
+          "type": "boolean",
+          "description": "Whether AI Voice Studio is enabled for non-admin users."
+        },
+        "imageGenEnabled": {
+          "type": "boolean",
+          "description": "Whether AI Image Generator is enabled for non-admin users."
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "Whether maintenance notice is active for non-admin users."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "Verified admin email that made the last update."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["announcement", "announcementEnabled", "voiceStudioEnabled", "imageGenEnabled", "maintenanceMode", "updatedBy", "updatedAt"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "A saved SANDIP AI chat session belonging to a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "title": {
+          "type": "string",
+          "description": "Short display title derived from the first user message."
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["CHAT", "CODING", "PDF", "VOICE", "TOOLS"],
+          "description": "Assistant mode used for this conversation."
+        },
+        "lastMessage": {
+          "type": "string",
+          "description": "Preview snippet of the most recent message."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Total number of messages stored in this conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp updated via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "title", "mode", "lastMessage", "messageCount", "createdAt", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A single user or assistant message inside a conversation.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "assistant"],
+          "description": "Sender role."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body content."
+        },
+        "attachmentName": {
+          "type": "string",
+          "description": "Optional filename attached to the user message."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "role", "text", "createdAt"]
+    },
+    "ImagePrompt": {
+      "title": "ImagePrompt",
+      "description": "Saved prompt history entry from the AI Image Generator.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "prompt": {
+          "type": "string",
+          "description": "Text prompt submitted by the user."
+        },
+        "stylePreset": {
+          "type": "string",
+          "description": "Selected visual style preset name."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": ["userId", "prompt", "stylePreset", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User directory entry; list/delete restricted to verified admin."
+    },
+    "/appConfig/global": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global app configuration and announcement banner; writes restricted to verified admin."
+    },
+    "/users/{userId}/conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/Conversation" },
+      "description": "User-scoped conversation history threads."
+    },
+    "/users/{userId}/conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Messages belonging to a user conversation."
+    },
+    "/users/{userId}/imagePrompts/{promptId}": {
+      "schema": { "$ref": "#/entities/ImagePrompt" },
+      "description": "User-scoped AI image generation prompt history."
+    }
+  }
+}

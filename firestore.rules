@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared hardened helper functions
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email_verified == true &&
+             request.auth.token.email == 'sandip13432111@gmail.com';
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+             (!('photoUrl' in data) || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.lastSeenAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.announcement is string && data.announcement.size() <= 300 &&
+             data.announcementEnabled is bool &&
+             data.voiceStudioEnabled is bool &&
+             data.imageGenEnabled is bool &&
+             data.maintenanceMode is bool &&
+             data.updatedBy is string && data.updatedBy == request.auth.token.email &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidConversation(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.mode in ['CHAT', 'CODING', 'PDF', 'VOICE', 'TOOLS'] &&
+             data.lastMessage is string && data.lastMessage.size() <= 500 &&
+             data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 10000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChatMessage(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.role in ['user', 'assistant'] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 32000 &&
+             (!('attachmentName' in data) || (data.attachmentName is string && data.attachmentName.size() <= 200)) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidImagePrompt(data, userId) {
+      return data.userId is string &&
+             data.userId == userId &&
+             data.prompt is string && data.prompt.size() >= 1 && data.prompt.size() <= 1000 &&
+             data.stylePreset is string && data.stylePreset.size() >= 1 && data.stylePreset.size() <= 60 &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    // Global live app controls & announcement banner
+    match /appConfig/{configId} {
+      allow list: if false;
+      allow get: if isSignedIn() && configId == 'global';
+      allow create, update: if isAdmin() &&
+                               configId == 'global' &&
+                               incoming().keys().hasAll(['announcement', 'announcementEnabled', 'voiceStudioEnabled', 'imageGenEnabled', 'maintenanceMode', 'updatedBy', 'updatedAt']) &&
+                               incoming().keys().hasOnly(['announcement', 'announcementEnabled', 'voiceStudioEnabled', 'imageGenEnabled', 'maintenanceMode', 'updatedBy', 'updatedAt']) &&
+                               isValidAppConfig(incoming());
+      allow delete: if false;
+    }
+
+    // User directory profiles (list & delete restricted to verified admin)
+    match /users/{userId} {
+      allow list: if isAdmin();
+      allow get: if (isOwner(userId) || isAdmin()) && isValidId(userId);
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       request.auth.token.email is string &&
+                       incoming().keys().hasAll(['userId', 'email', 'displayName', 'createdAt', 'lastSeenAt']) &&
+                       incoming().keys().hasOnly(['userId', 'email', 'displayName', 'photoUrl', 'createdAt', 'lastSeenAt']) &&
+                       incoming().email == request.auth.token.email &&
+                       isValidUserProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       request.auth.token.email is string &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().email == request.auth.token.email &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'lastSeenAt']) &&
+                       isValidUserProfile(incoming(), userId);
+      allow delete: if isAdmin() && isValidId(userId);
+
+      match /conversations/{conversationId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(conversationId);
+        allow create: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         incoming().keys().hasAll(['userId', 'title', 'mode', 'lastMessage', 'messageCount', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'mode', 'lastMessage', 'messageCount', 'createdAt', 'updatedAt']) &&
+                         isValidConversation(incoming(), userId);
+        allow update: if isOwner(userId) &&
+                         isValidId(conversationId) &&
+                         isValidConversation(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'lastMessage', 'messageCount', 'updatedAt']);
+        allow delete: if isOwner(userId) && isValidId(conversationId);
+
+        match /messages/{messageId} {
+          allow list: if isOwner(userId);
+          allow get: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+          allow create: if isOwner(userId) &&
+                           isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           incoming().keys().hasAll(['userId', 'role', 'text', 'createdAt']) &&
+                           incoming().keys().hasOnly(['userId', 'role', 'text', 'attachmentName', 'createdAt']) &&
+                           isValidChatMessage(incoming(), userId);
+          allow update: if isOwner(userId) &&
+                           isValidId(conversationId) &&
+                           isValidId(messageId) &&
+                           isValidChatMessage(incoming(), userId) &&
+                           incoming().userId == existing().userId &&
+                           incoming().role == existing().role &&
+                           incoming().createdAt == existing().createdAt &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['text']);
+          allow delete: if isOwner(userId) && isValidId(conversationId) && isValidId(messageId);
+        }
+      }
+
+      match /imagePrompts/{promptId} {
+        allow list: if isOwner(userId);
+        allow get: if isOwner(userId) && isValidId(promptId);
+        allow create: if isOwner(userId) &&
+                         isValidId(promptId) &&
+                         incoming().keys().hasAll(['userId', 'prompt', 'stylePreset', 'createdAt']) &&
+                         incoming().keys().hasOnly(['userId', 'prompt', 'stylePreset', 'createdAt']) &&
+                         isValidImagePrompt(incoming(), userId);
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(promptId);
+      }
+    }
+  }
+}
