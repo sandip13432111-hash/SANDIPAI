@@ -9,7 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -56,10 +60,13 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.credentials.CredentialManager
 import com.example.core.ImageSaver
 import com.example.core.configureAppCheck
+import com.example.core.onGoogleSignInClicked
 import com.example.core.signOutWithCleanup
 import com.example.data.AiModels
 import com.example.data.AppScreen
 import com.example.data.AssistantMode
+import com.example.data.ELEVENLABS_API_KEYS_URL
+import com.example.data.NEURAL_VOICES
 import com.example.data.UiState
 import com.example.ui.SandipViewModel
 import com.example.ui.components.SandipBottomBar
@@ -110,23 +117,22 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            if (showSplash) {
-                SandipAiTheme(darkTheme = true) {
-                    SplashScreen(onFinished = { showSplash = false })
-                }
-            } else {
+            Box(modifier = Modifier.fillMaxSize()) {
                 val user = currentUser
-                if (user == null) {
+                key(user?.uid ?: "guest") {
+                    SandipAppShell(
+                        user = user,
+                        onReplaySplash = { showSplash = true }
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = showSplash,
+                    enter = fadeIn(animationSpec = tween(260)),
+                    exit = fadeOut(animationSpec = tween(550))
+                ) {
                     SandipAiTheme(darkTheme = true) {
-                        AuthScreen(
-                            onAuthSuccess = {
-                                currentUser = Firebase.auth.currentUser
-                            }
-                        )
-                    }
-                } else {
-                    key(user.uid) {
-                        SandipAppShell(user = user)
+                        SplashScreen(onFinished = { showSplash = false })
                     }
                 }
             }
@@ -143,16 +149,21 @@ private enum class InfoDialogType {
 }
 
 @Composable
-private fun SandipAppShell(user: FirebaseUser) {
+private fun SandipAppShell(
+    user: FirebaseUser?,
+    onReplaySplash: () -> Unit = {}
+) {
     val context = LocalContext.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val viewModel: SandipViewModel = viewModel(
-        key = user.uid,
-        factory = SandipViewModel.provideFactory(context, user.uid, user.email)
+        key = user?.uid ?: "guest",
+        factory = SandipViewModel.provideFactory(context, user?.uid, user?.email)
     )
 
-    LaunchedEffect(user.uid) {
-        viewModel.syncUserProfile(user)
+    LaunchedEffect(user?.uid) {
+        if (user != null) {
+            viewModel.syncUserProfile(user)
+        }
     }
 
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -171,6 +182,9 @@ private fun SandipAppShell(user: FirebaseUser) {
     val voiceGenState by viewModel.voiceGenState.collectAsStateWithLifecycle()
     val voiceHistory by viewModel.voiceHistory.collectAsStateWithLifecycle()
     val previewVoiceId by viewModel.previewVoiceId.collectAsStateWithLifecycle()
+    val elevenLabsVoices by viewModel.elevenLabsVoices.collectAsStateWithLifecycle()
+    val elevenLabsBusy by viewModel.elevenLabsBusy.collectAsStateWithLifecycle()
+    val elevenLabsStatus by viewModel.elevenLabsStatus.collectAsStateWithLifecycle()
     val conversationsState by viewModel.conversationsState.collectAsStateWithLifecycle()
     val imagePromptsState by viewModel.imagePromptsState.collectAsStateWithLifecycle()
     val voiceUserTranscript by viewModel.voiceUserTranscript.collectAsStateWithLifecycle()
@@ -178,6 +192,16 @@ private fun SandipAppShell(user: FirebaseUser) {
     val voiceBusy by viewModel.voiceBusy.collectAsStateWithLifecycle()
     val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
     val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(settings.elevenLabsApiKey) {
+        if (settings.elevenLabsApiKey.isNotBlank() && elevenLabsVoices.isEmpty()) {
+            viewModel.refreshElevenLabsVoices(settings.elevenLabsApiKey)
+        }
+    }
+
+    val allVoices = remember(elevenLabsVoices) {
+        elevenLabsVoices + NEURAL_VOICES
+    }
 
     val navigateGuarded: (AppScreen) -> Unit = { target ->
         when {
@@ -232,7 +256,7 @@ private fun SandipAppShell(user: FirebaseUser) {
             drawerContent = {
                 SandipDrawerContent(
                     modelLabel = modelDisplayName,
-                    userEmail = user.email,
+                    userEmail = user?.email,
                     isAdmin = viewModel.isAdmin,
                     onClose = { scope.launch { drawerState.close() } },
                     onNewChat = {
@@ -281,10 +305,16 @@ private fun SandipAppShell(user: FirebaseUser) {
                         scope.launch { drawerState.close() }
                         activeDialog = InfoDialogType.PRIVACY
                     },
-                    onLogout = {
+                    onReplaySplash = {
                         scope.launch { drawerState.close() }
-                        signOutWithCleanup(credentialManager, scope)
-                    }
+                        onReplaySplash()
+                    },
+                    onLogout = if (user != null) {
+                        {
+                            scope.launch { drawerState.close() }
+                            signOutWithCleanup(credentialManager, scope)
+                        }
+                    } else null
                 )
             }
         ) {
@@ -395,6 +425,9 @@ private fun SandipAppShell(user: FirebaseUser) {
                                 historyClips = voiceHistory,
                                 previewVoiceId = previewVoiceId,
                                 isWritingScript = voiceScriptBusy,
+                                availableVoices = allVoices,
+                                hasElevenLabsKey = settings.elevenLabsApiKey.isNotBlank(),
+                                onOpenElevenLabsSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
                                 onBack = { viewModel.navigateBack() },
                                 onGenerateSpeech = { blocks, lang, style, expressiveness, pace ->
                                     viewModel.generateMultiSpeakerSpeech(
@@ -428,7 +461,7 @@ private fun SandipAppShell(user: FirebaseUser) {
 
                             AppScreen.SETTINGS -> SettingsScreen(
                                 settings = settings,
-                                userEmail = user.email,
+                                userEmail = user?.email,
                                 onBack = { viewModel.navigateBack() },
                                 onSelectModel = { viewModel.updateModel(it) },
                                 onSelectLanguage = { viewModel.updateLanguage(it) },
@@ -437,11 +470,40 @@ private fun SandipAppShell(user: FirebaseUser) {
                                 onToggleNotifications = { viewModel.updateNotifications(it) },
                                 onClearAllData = { viewModel.clearAllData() },
                                 onOpenHelp = { activeDialog = InfoDialogType.HELP },
-                                onOpenAbout = { activeDialog = InfoDialogType.ABOUT }
+                                onOpenAbout = { activeDialog = InfoDialogType.ABOUT },
+                                onOptionalSignIn = if (user == null) {
+                                    {
+                                        onGoogleSignInClicked(
+                                            context = context,
+                                            credentialManager = credentialManager,
+                                            onAuthSuccess = {
+                                                viewModel.showToast("Signed in with Google")
+                                            },
+                                            onAuthError = { msg ->
+                                                viewModel.showToast(msg)
+                                            },
+                                            scope = scope
+                                        )
+                                    }
+                                } else null,
+                                elevenLabsBusy = elevenLabsBusy,
+                                elevenLabsStatus = elevenLabsStatus,
+                                elevenLabsVoiceCount = elevenLabsVoices.size,
+                                onSaveElevenLabsKey = { key -> viewModel.saveAndTestElevenLabsKey(key) },
+                                onClearElevenLabsKey = { viewModel.clearElevenLabsKey() },
+                                onGetElevenLabsKey = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse(ELEVENLABS_API_KEYS_URL))
+                                        )
+                                    } catch (_: Exception) {
+                                        viewModel.showToast("Open elevenlabs.io/app/settings/api-keys in your browser")
+                                    }
+                                }
                             )
 
                             AppScreen.ADMIN -> {
-                                if (viewModel.isAdmin) {
+                                if (viewModel.isAdmin && user != null) {
                                     AdminScreen(
                                         adminEmail = user.email.orEmpty(),
                                         appConfig = appConfig,

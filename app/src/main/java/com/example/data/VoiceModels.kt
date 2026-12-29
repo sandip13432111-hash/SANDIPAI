@@ -3,6 +3,9 @@ package com.example.data
 import androidx.compose.ui.graphics.Color
 import java.io.File
 
+const val VOICE_ENGINE_GEMINI = "gemini"
+const val VOICE_ENGINE_ELEVENLABS = "elevenlabs"
+
 data class NeuralVoiceProfile(
     val id: String,
     val displayName: String,
@@ -15,7 +18,8 @@ data class NeuralVoiceProfile(
     val accentHex: Long,
     val accentEndHex: Long,
     val backendVoiceId: String = id,
-    val personaDirection: String? = null
+    val personaDirection: String? = null,
+    val engine: String = VOICE_ENGINE_GEMINI
 ) {
     val accentColor: Color get() = Color(accentHex)
     val accentEndColor: Color get() = Color(accentEndHex)

@@ -128,7 +128,8 @@ data class SettingsData(
     val language: String = "English",
     val darkMode: Boolean = true,
     val autoSaveChats: Boolean = true,
-    val showNotifications: Boolean = true
+    val showNotifications: Boolean = true,
+    val elevenLabsApiKey: String = ""
 )
 
 sealed interface UiState<out T> {

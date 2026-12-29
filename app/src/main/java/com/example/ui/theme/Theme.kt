@@ -27,7 +27,10 @@ data class SandipTokens(
     val textPrimary: Color,
     val textMuted: Color,
     val danger: Color
-)
+) {
+    val rainbowSpectrum: List<Color>
+        get() = listOf(cyan, blue, violet, magenta, rose, amber, gold, emerald)
+}
 
 private val DarkTokens = SandipTokens(
     isDark = true,
@@ -54,29 +57,29 @@ private val LightTokens = SandipTokens(
     panel = SandipPanelLight,
     panelElevated = SandipPanelElevatedLight,
     border = SandipLineLight,
-    cyan = Color(0xFF0099B8),
-    blue = Color(0xFF2563EB),
+    cyan = Color(0xFF00A8C6),
+    blue = Color(0xFF3B5BDB),
     violet = Color(0xFF7C3AED),
-    magenta = Color(0xFFC026D3),
-    gold = Color(0xFFD97706),
-    emerald = Color(0xFF16A34A),
-    rose = Color(0xFFE11D48),
-    amber = Color(0xFFD97706),
+    magenta = Color(0xFFE0188F),
+    gold = Color(0xFFF59F00),
+    emerald = Color(0xFF0CA678),
+    rose = Color(0xFFE6396B),
+    amber = Color(0xFFF76707),
     textPrimary = SandipTextLight,
     textMuted = SandipMutedLight,
-    danger = Color(0xFFDC2626)
+    danger = Color(0xFFE03131)
 )
 
 val LocalSandipTokens = staticCompositionLocalOf { DarkTokens }
 
 private val DarkColorScheme = darkColorScheme(
-    primary = SandipBlue,
+    primary = SandipViolet,
     onPrimary = Color.White,
     primaryContainer = SandipPanelElevatedDark,
     onPrimaryContainer = SandipTextDark,
     secondary = SandipCyan,
     onSecondary = SandipBgDark,
-    tertiary = SandipViolet,
+    tertiary = SandipMagenta,
     onTertiary = Color.White,
     background = SandipBgDark,
     onBackground = SandipTextDark,
@@ -90,13 +93,13 @@ private val DarkColorScheme = darkColorScheme(
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF2563EB),
+    primary = Color(0xFF7C3AED),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFDCE7FF),
+    primaryContainer = Color(0xFFECE0FF),
     onPrimaryContainer = SandipTextLight,
-    secondary = Color(0xFF0099B8),
+    secondary = Color(0xFF00A8C6),
     onSecondary = Color.White,
-    tertiary = Color(0xFF7C3AED),
+    tertiary = Color(0xFFE0188F),
     onTertiary = Color.White,
     background = SandipBgLight,
     onBackground = SandipTextLight,
@@ -105,7 +108,7 @@ private val LightColorScheme = lightColorScheme(
     surfaceVariant = SandipPanelElevatedLight,
     onSurfaceVariant = SandipMutedLight,
     outline = SandipLineLight,
-    error = Color(0xFFDC2626),
+    error = Color(0xFFE03131),
     onError = Color.White
 )
 

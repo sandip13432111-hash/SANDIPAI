@@ -120,6 +120,9 @@ fun VoiceGenScreen(
     historyClips: List<GeneratedVoiceClip>,
     previewVoiceId: String?,
     isWritingScript: Boolean,
+    availableVoices: List<NeuralVoiceProfile> = NEURAL_VOICES,
+    hasElevenLabsKey: Boolean = false,
+    onOpenElevenLabsSettings: () -> Unit = {},
     onBack: () -> Unit,
     onGenerateSpeech: (
         blocks: List<SpeakerBlock>,
@@ -143,7 +146,7 @@ fun VoiceGenScreen(
     var speakers by remember {
         mutableStateOf(
             listOf(
-                SpeakerBlock(id = "spk_1", voiceId = NEURAL_VOICES.first().id, text = "")
+                SpeakerBlock(id = "spk_1", voiceId = availableVoices.firstOrNull()?.id ?: NEURAL_VOICES.first().id, text = "")
             )
         )
     }
@@ -320,8 +323,8 @@ fun VoiceGenScreen(
     val generatingLabel = (uiState as? VoiceGenUiState.Generating)?.label ?: "Generating..."
     val activeClip = (uiState as? VoiceGenUiState.Success)?.clip
     val activeClipVoice = activeClip?.let { c ->
-        NEURAL_VOICES.firstOrNull { it.id == c.voiceId }
-    } ?: NEURAL_VOICES.first()
+        availableVoices.firstOrNull { it.id == c.voiceId }
+    } ?: availableVoices.firstOrNull() ?: NEURAL_VOICES.first()
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -467,7 +470,7 @@ fun VoiceGenScreen(
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 speakers.forEach { block ->
-                    val voice = NEURAL_VOICES.firstOrNull { it.id == block.voiceId } ?: NEURAL_VOICES.first()
+                    val voice = availableVoices.firstOrNull { it.id == block.voiceId } ?: availableVoices.firstOrNull() ?: NEURAL_VOICES.first()
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -568,8 +571,8 @@ fun VoiceGenScreen(
                     Surface(
                         onClick = {
                             val usedIds = speakers.map { it.voiceId }.toSet()
-                            val nextVoice = NEURAL_VOICES.firstOrNull { it.id !in usedIds }
-                                ?: NEURAL_VOICES[speakers.size % NEURAL_VOICES.size]
+                            val nextVoice = availableVoices.firstOrNull { it.id !in usedIds }
+                                ?: availableVoices[speakers.size % availableVoices.size]
                             val newId = "spk_${UUID.randomUUID().toString().take(6)}"
                             speakers = speakers + SpeakerBlock(id = newId, voiceId = nextVoice.id, text = "")
                             focusedBlockId = newId
@@ -752,8 +755,8 @@ fun VoiceGenScreen(
                     }
                 }
 
-                val activeAccent = (NEURAL_VOICES.firstOrNull { it.id == speakers.firstOrNull()?.voiceId }
-                    ?: NEURAL_VOICES.first())
+                val activeAccent = (availableVoices.firstOrNull { it.id == speakers.firstOrNull()?.voiceId }
+                    ?: availableVoices.firstOrNull() ?: NEURAL_VOICES.first())
                 val generateEnabled = hasAnyText && !isGenerating
                 Button(
                     onClick = {
@@ -814,7 +817,7 @@ fun VoiceGenScreen(
     // 1. Voice Picker / Change Voice Bottom Sheet
     if (voicePickerTargetBlockId != null) {
         val targetId = voicePickerTargetBlockId!!
-        val currentVoiceId = speakers.firstOrNull { it.id == targetId }?.voiceId ?: NEURAL_VOICES.first().id
+        val currentVoiceId = speakers.firstOrNull { it.id == targetId }?.voiceId ?: availableVoices.firstOrNull()?.id ?: NEURAL_VOICES.first().id
         ModalBottomSheet(
             onDismissRequest = { voicePickerTargetBlockId = null },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -828,11 +831,37 @@ fun VoiceGenScreen(
                     .padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Choose a voice",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = tokens.textPrimary
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Choose a voice",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = tokens.textPrimary
+                    )
+                    Surface(
+                        onClick = {
+                            voicePickerTargetBlockId = null
+                            onOpenElevenLabsSettings()
+                        },
+                        shape = RoundedCornerShape(50),
+                        color = if (hasElevenLabsKey) tokens.emerald.copy(alpha = 0.16f) else tokens.cyan.copy(alpha = 0.16f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (hasElevenLabsKey) tokens.emerald.copy(alpha = 0.55f) else tokens.cyan.copy(alpha = 0.6f)
+                        ),
+                        modifier = Modifier.testTag("voice_picker_api_key_button")
+                    ) {
+                        Text(
+                            text = if (hasElevenLabsKey) "API Connected" else "Add ElevenLabs Key",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (hasElevenLabsKey) tokens.emerald else tokens.cyan,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = voiceSearch,
                     onValueChange = { voiceSearch = it },
@@ -871,10 +900,10 @@ fun VoiceGenScreen(
                     }
                 }
 
-                val filtered = remember(voiceSearch, genderFilter) {
+                val filtered = remember(voiceSearch, genderFilter, availableVoices) {
                     val q = voiceSearch.trim().lowercase()
-                    NEURAL_VOICES.filter { v ->
-                        (genderFilter == "All" || v.gender.equals(genderFilter, ignoreCase = true)) &&
+                    availableVoices.filter { v ->
+                        (genderFilter == "All" || v.gender.equals(genderFilter, ignoreCase = true) || v.gender == "All") &&
                             (q.isEmpty() ||
                                 v.displayName.lowercase().contains(q) ||
                                 v.primaryTag.lowercase().contains(q) ||
@@ -1088,7 +1117,7 @@ fun VoiceGenScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         historyClips.forEach { clip ->
-                            val v = NEURAL_VOICES.firstOrNull { it.id == clip.voiceId } ?: NEURAL_VOICES.first()
+                            val v = availableVoices.firstOrNull { it.id == clip.voiceId } ?: availableVoices.firstOrNull() ?: NEURAL_VOICES.first()
                             VoiceHistoryItemCard(
                                 clip = clip,
                                 voice = v,

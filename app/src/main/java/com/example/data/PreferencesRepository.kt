@@ -18,6 +18,7 @@ class PreferencesRepository(private val context: Context) {
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val AUTO_SAVE_CHATS = booleanPreferencesKey("auto_save_chats")
         val SHOW_NOTIFICATIONS = booleanPreferencesKey("show_notifications")
+        val ELEVENLABS_API_KEY = stringPreferencesKey("elevenlabs_api_key")
     }
 
     val settingsFlow: Flow<SettingsData> = context.applicationContext.sandipDataStore.data.map { prefs ->
@@ -28,7 +29,8 @@ class PreferencesRepository(private val context: Context) {
             language = prefs[Keys.LANGUAGE] ?: "English",
             darkMode = prefs[Keys.DARK_MODE] ?: true,
             autoSaveChats = prefs[Keys.AUTO_SAVE_CHATS] ?: true,
-            showNotifications = prefs[Keys.SHOW_NOTIFICATIONS] ?: true
+            showNotifications = prefs[Keys.SHOW_NOTIFICATIONS] ?: true,
+            elevenLabsApiKey = prefs[Keys.ELEVENLABS_API_KEY] ?: ""
         )
     }
 
@@ -50,6 +52,14 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setShowNotifications(enabled: Boolean) {
         context.applicationContext.sandipDataStore.edit { it[Keys.SHOW_NOTIFICATIONS] = enabled }
+    }
+
+    suspend fun setElevenLabsApiKey(apiKey: String) {
+        context.applicationContext.sandipDataStore.edit {
+            val cleaned = apiKey.trim()
+            if (cleaned.isEmpty()) it.remove(Keys.ELEVENLABS_API_KEY)
+            else it[Keys.ELEVENLABS_API_KEY] = cleaned
+        }
     }
 
     suspend fun resetDefaults() {

@@ -49,9 +49,12 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.example.data.AppConfig
 import com.example.data.AppScreen
@@ -66,6 +69,7 @@ private data class HomeFeatureTile(
     val subtitle: String,
     val icon: ImageVector,
     val tint: Color,
+    val secondaryTint: Color,
     val tag: String,
     val onClick: () -> Unit
 )
@@ -94,6 +98,7 @@ fun HomeScreen(
             subtitle = "Ask anything",
             icon = Icons.Filled.ChatBubble,
             tint = tokens.blue,
+            secondaryTint = tokens.cyan,
             tag = "tile_ai_chat",
             onClick = { onStartChatMode(AssistantMode.CHAT, AppScreen.CHAT) }
         ),
@@ -101,7 +106,8 @@ fun HomeScreen(
             title = "AI Image",
             subtitle = "Create images",
             icon = Icons.Filled.Image,
-            tint = tokens.violet,
+            tint = tokens.magenta,
+            secondaryTint = tokens.violet,
             tag = "tile_ai_image",
             onClick = { onNavigate(AppScreen.IMAGE_GEN) }
         ),
@@ -110,6 +116,7 @@ fun HomeScreen(
             subtitle = "Talk & chat",
             icon = Icons.Filled.Mic,
             tint = tokens.cyan,
+            secondaryTint = tokens.emerald,
             tag = "tile_voice_chat",
             onClick = { onNavigate(AppScreen.VOICE_CHAT) }
         ),
@@ -118,6 +125,7 @@ fun HomeScreen(
             subtitle = "Read files",
             icon = Icons.Filled.Description,
             tint = tokens.rose,
+            secondaryTint = tokens.amber,
             tag = "tile_pdf_reader",
             onClick = { onStartChatMode(AssistantMode.PDF, AppScreen.PDF_READER) }
         ),
@@ -126,6 +134,7 @@ fun HomeScreen(
             subtitle = "Write code",
             icon = Icons.Filled.Code,
             tint = tokens.emerald,
+            secondaryTint = tokens.cyan,
             tag = "tile_coding",
             onClick = { onStartChatMode(AssistantMode.CODING, AppScreen.CODING) }
         ),
@@ -134,10 +143,13 @@ fun HomeScreen(
             subtitle = "Explore more",
             icon = Icons.Filled.GridView,
             tint = tokens.amber,
+            secondaryTint = tokens.gold,
             tag = "tile_more_tools",
             onClick = { onNavigate(AppScreen.TOOLS) }
         )
     )
+
+    val auraAlpha = if (tokens.isDark) 0.34f else 0.18f
 
     Box(
         modifier = Modifier
@@ -146,22 +158,50 @@ fun HomeScreen(
                 Brush.verticalGradient(
                     listOf(
                         tokens.bgDeep,
-                        tokens.panel.copy(alpha = 0.6f),
+                        tokens.panel.copy(alpha = 0.72f),
                         tokens.bgDeep
                     )
                 )
             )
     ) {
-        // Ambient radial aura at top center
+        // Multi-color ambient aurora orbs
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .size(320.dp)
+                .align(Alignment.TopStart)
+                .size(300.dp)
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            tokens.blue.copy(alpha = 0.28f),
-                            tokens.cyan.copy(alpha = 0.08f),
+                            tokens.magenta.copy(alpha = auraAlpha),
+                            tokens.violet.copy(alpha = auraAlpha * 0.45f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .size(300.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            tokens.cyan.copy(alpha = auraAlpha),
+                            tokens.blue.copy(alpha = auraAlpha * 0.4f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .size(340.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            tokens.amber.copy(alpha = auraAlpha * 0.55f),
+                            tokens.violet.copy(alpha = auraAlpha * 0.5f),
                             Color.Transparent
                         )
                     )
@@ -206,8 +246,12 @@ fun HomeScreen(
                             )
                             Text(
                                 text = "AI",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                color = tokens.cyan
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    brush = Brush.horizontalGradient(
+                                        listOf(tokens.cyan, tokens.magenta, tokens.gold)
+                                    )
+                                )
                             )
                         }
                         Text(
@@ -293,10 +337,22 @@ fun HomeScreen(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
-                SandipBrandLogo(size = 96.dp, glowAlpha = 0.6f)
+                SandipBrandLogo(size = 98.dp, glowAlpha = 0.72f)
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Hello, I'm SANDIP AI",
+                    text = buildAnnotatedString {
+                        append("Hello, I'm ")
+                        withStyle(
+                            SpanStyle(
+                                fontWeight = FontWeight.ExtraBold,
+                                brush = Brush.horizontalGradient(
+                                    listOf(tokens.cyan, tokens.violet, tokens.magenta, tokens.gold)
+                                )
+                            )
+                        ) {
+                            append("SANDIP AI")
+                        }
+                    },
                     style = MaterialTheme.typography.headlineLarge,
                     color = tokens.textPrimary,
                     textAlign = TextAlign.Center
@@ -328,17 +384,17 @@ fun HomeScreen(
                 // Featured full-width AI Voice Studio card on Home screen
                 Surface(
                     onClick = { onNavigate(AppScreen.VOICE_GEN) },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(20.dp),
                     color = tokens.panel.copy(alpha = 0.94f),
                     border = BorderStroke(
-                        width = 1.dp,
+                        width = 1.4.dp,
                         brush = Brush.horizontalGradient(
-                            listOf(tokens.cyan.copy(alpha = 0.7f), tokens.violet.copy(alpha = 0.55f), tokens.border)
+                            listOf(tokens.magenta, tokens.violet, tokens.cyan, tokens.gold)
                         )
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(78.dp)
+                        .height(80.dp)
                         .testTag("tile_voice_gen")
                 ) {
                     Row(
@@ -346,7 +402,11 @@ fun HomeScreen(
                             .fillMaxSize()
                             .background(
                                 Brush.horizontalGradient(
-                                    listOf(tokens.cyan.copy(alpha = 0.16f), tokens.violet.copy(alpha = 0.1f), Color.Transparent)
+                                    listOf(
+                                        tokens.magenta.copy(alpha = 0.22f),
+                                        tokens.violet.copy(alpha = 0.16f),
+                                        tokens.cyan.copy(alpha = 0.18f)
+                                    )
                                 )
                             )
                             .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -354,21 +414,21 @@ fun HomeScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(46.dp)
-                                .clip(RoundedCornerShape(14.dp))
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(15.dp))
                                 .background(
                                     Brush.linearGradient(
-                                        listOf(tokens.cyan.copy(alpha = 0.3f), tokens.violet.copy(alpha = 0.3f))
+                                        listOf(tokens.magenta, tokens.violet, tokens.cyan)
                                     )
                                 )
-                                .border(1.dp, tokens.cyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp)),
+                                .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(15.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.RecordVoiceOver,
                                 contentDescription = null,
-                                tint = tokens.cyan,
-                                modifier = Modifier.size(23.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -386,8 +446,8 @@ fun HomeScreen(
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(50),
-                                    color = tokens.emerald.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, tokens.emerald.copy(alpha = 0.55f))
+                                    color = tokens.emerald.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.dp, tokens.emerald.copy(alpha = 0.75f))
                                 ) {
                                     Text(
                                         text = "FREE",
@@ -398,7 +458,7 @@ fun HomeScreen(
                                 }
                             }
                             Text(
-                                text = "9 AI voices • Bunty Style • Save WAV",
+                                text = "9 AI voices • ElevenLabs • Save WAV",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = tokens.textMuted,
                                 maxLines = 1,
@@ -408,7 +468,7 @@ fun HomeScreen(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             contentDescription = "Open AI Voice Studio",
-                            tint = tokens.cyan
+                            tint = tokens.gold
                         )
                     }
                 }
@@ -479,37 +539,48 @@ private fun FeatureGridCard(
     val tokens = SandipTheme.tokens
     Surface(
         onClick = tile.onClick,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(20.dp),
         color = tokens.panel.copy(alpha = 0.92f),
         border = BorderStroke(
-            width = 1.dp,
+            width = 1.25.dp,
             brush = Brush.linearGradient(
-                listOf(tile.tint.copy(alpha = 0.55f), tokens.border)
+                listOf(tile.tint.copy(alpha = 0.85f), tile.secondaryTint.copy(alpha = 0.65f))
             )
         ),
         modifier = modifier
-            .height(82.dp)
+            .height(84.dp)
             .testTag(tile.tag)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            tile.tint.copy(alpha = if (tokens.isDark) 0.2f else 0.12f),
+                            tile.secondaryTint.copy(alpha = if (tokens.isDark) 0.08f else 0.05f),
+                            Color.Transparent
+                        )
+                    )
+                )
+                .padding(horizontal = 13.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(tile.tint.copy(alpha = 0.18f))
-                    .border(1.dp, tile.tint.copy(alpha = 0.4f), RoundedCornerShape(13.dp)),
+                    .size(46.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(listOf(tile.tint, tile.secondaryTint))
+                    )
+                    .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(14.dp)),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = tile.icon,
                     contentDescription = null,
-                    tint = tile.tint,
-                    modifier = Modifier.size(22.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(23.dp)
                 )
             }
             Spacer(modifier = Modifier.width(12.dp))

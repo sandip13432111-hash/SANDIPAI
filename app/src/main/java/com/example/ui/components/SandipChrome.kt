@@ -113,12 +113,13 @@ fun SandipBrandLogo(
     ) {
         Box(
             modifier = Modifier
-                .size(size + 28.dp)
+                .size(size + 32.dp)
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            tokens.blue.copy(alpha = glowAlpha),
-                            tokens.cyan.copy(alpha = glowAlpha * 0.45f),
+                            tokens.magenta.copy(alpha = glowAlpha * 0.8f),
+                            tokens.violet.copy(alpha = glowAlpha * 0.55f),
+                            tokens.cyan.copy(alpha = glowAlpha * 0.35f),
                             Color.Transparent
                         )
                     )
@@ -134,9 +135,9 @@ fun SandipBrandLogo(
                 .size(size)
                 .clip(RoundedCornerShape(size * 0.28f))
                 .border(
-                    width = 1.dp,
+                    width = 1.6.dp,
                     brush = Brush.linearGradient(
-                        listOf(tokens.cyan.copy(alpha = 0.65f), tokens.blue.copy(alpha = 0.4f))
+                        listOf(tokens.cyan, tokens.violet, tokens.magenta, tokens.gold)
                     ),
                     shape = RoundedCornerShape(size * 0.28f)
                 )
@@ -160,10 +161,10 @@ fun SandipAvatar(
             .clip(CircleShape)
             .background(
                 Brush.sweepGradient(
-                    listOf(tokens.cyan, tokens.blue, tokens.violet, tokens.cyan)
+                    listOf(tokens.cyan, tokens.blue, tokens.violet, tokens.magenta, tokens.gold, tokens.emerald, tokens.cyan)
                 )
             )
-            .padding(2.5.dp),
+            .padding(3.dp),
         contentAlignment = Alignment.Center
     ) {
         AsyncImage(
@@ -192,12 +193,16 @@ fun ProBadgePill(
             .clip(RoundedCornerShape(50))
             .background(
                 Brush.horizontalGradient(
-                    listOf(tokens.violet.copy(alpha = 0.28f), tokens.blue.copy(alpha = 0.25f))
+                    listOf(
+                        tokens.magenta.copy(alpha = 0.28f),
+                        tokens.violet.copy(alpha = 0.28f),
+                        tokens.cyan.copy(alpha = 0.22f)
+                    )
                 )
             )
             .border(
-                width = 1.dp,
-                brush = Brush.horizontalGradient(listOf(tokens.violet, tokens.cyan)),
+                width = 1.2.dp,
+                brush = Brush.horizontalGradient(listOf(tokens.magenta, tokens.gold, tokens.cyan)),
                 shape = RoundedCornerShape(50)
             )
             .clickable(onClick = onClick)
@@ -234,11 +239,27 @@ fun SandipBottomBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(tokens.panel.copy(alpha = 0.96f))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        tokens.panel.copy(alpha = 0.98f),
+                        tokens.panelElevated.copy(alpha = 0.96f),
+                        tokens.panel.copy(alpha = 0.98f)
+                    )
+                )
+            )
             .border(
-                width = 0.5.dp,
-                color = tokens.border.copy(alpha = 0.8f),
-                shape = RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)
+                width = 1.dp,
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        tokens.cyan.copy(alpha = 0.65f),
+                        tokens.violet.copy(alpha = 0.65f),
+                        tokens.magenta.copy(alpha = 0.65f),
+                        tokens.gold.copy(alpha = 0.65f),
+                        tokens.emerald.copy(alpha = 0.65f)
+                    )
+                ),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
             )
             .windowInsetsPadding(WindowInsets.navigationBars)
     ) {
@@ -255,6 +276,7 @@ fun SandipBottomBar(
                 selected = currentScreen == AppScreen.HOME,
                 selectedIcon = Icons.Filled.Home,
                 unselectedIcon = Icons.Outlined.Home,
+                activeTint = tokens.cyan,
                 tag = "nav_home",
                 onClick = { onSelectScreen(AppScreen.HOME) }
             )
@@ -263,22 +285,32 @@ fun SandipBottomBar(
                 selected = currentScreen == AppScreen.HISTORY,
                 selectedIcon = Icons.Filled.History,
                 unselectedIcon = Icons.Outlined.History,
+                activeTint = tokens.magenta,
                 tag = "nav_history",
                 onClick = { onSelectScreen(AppScreen.HISTORY) }
             )
-            // Center glowing crown action button matching mockup
+            // Center glowing rainbow crown action button
             Box(
                 modifier = Modifier
                     .offset(y = (-8).dp)
-                    .size(56.dp)
-                    .shadow(14.dp, CircleShape, ambientColor = tokens.cyan, spotColor = tokens.blue)
+                    .size(58.dp)
+                    .shadow(18.dp, CircleShape, ambientColor = tokens.magenta, spotColor = tokens.cyan)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(
-                            listOf(tokens.cyan, tokens.blue, tokens.violet)
+                        Brush.sweepGradient(
+                            listOf(
+                                tokens.cyan,
+                                tokens.blue,
+                                tokens.violet,
+                                tokens.magenta,
+                                tokens.amber,
+                                tokens.gold,
+                                tokens.emerald,
+                                tokens.cyan
+                            )
                         )
                     )
-                    .border(2.dp, tokens.bgDeep, CircleShape)
+                    .border(2.5.dp, tokens.bgDeep, CircleShape)
                     .clickable(onClick = onCenterNewChat)
                     .testTag("nav_center_crown"),
                 contentAlignment = Alignment.Center
@@ -295,6 +327,7 @@ fun SandipBottomBar(
                 selected = currentScreen == AppScreen.TOOLS,
                 selectedIcon = Icons.Filled.GridView,
                 unselectedIcon = Icons.Outlined.GridView,
+                activeTint = tokens.amber,
                 tag = "nav_tools",
                 onClick = { onSelectScreen(AppScreen.TOOLS) }
             )
@@ -303,6 +336,7 @@ fun SandipBottomBar(
                 selected = currentScreen == AppScreen.SETTINGS,
                 selectedIcon = Icons.Filled.Settings,
                 unselectedIcon = Icons.Outlined.Settings,
+                activeTint = tokens.emerald,
                 tag = "nav_settings",
                 onClick = { onSelectScreen(AppScreen.SETTINGS) }
             )
@@ -316,15 +350,17 @@ private fun BottomNavItem(
     selected: Boolean,
     selectedIcon: ImageVector,
     unselectedIcon: ImageVector,
+    activeTint: Color,
     tag: String,
     onClick: () -> Unit
 ) {
     val tokens = SandipTheme.tokens
-    val tint = if (selected) tokens.cyan else tokens.textMuted
+    val tint = if (selected) activeTint else tokens.textMuted
     Column(
         modifier = Modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(14.dp))
+            .background(if (selected) activeTint.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp)
             .testTag(tag),
@@ -363,6 +399,7 @@ fun SandipDrawerContent(
     onShare: () -> Unit,
     onRate: () -> Unit,
     onPrivacy: () -> Unit,
+    onReplaySplash: (() -> Unit)? = null,
     onLogout: (() -> Unit)? = null
 ) {
     val tokens = SandipTheme.tokens
@@ -449,6 +486,9 @@ fun SandipDrawerContent(
             HorizontalDivider(color = tokens.border.copy(alpha = 0.5f))
             Spacer(modifier = Modifier.height(6.dp))
 
+            if (onReplaySplash != null) {
+                DrawerMenuRow(Icons.Filled.AutoAwesome, "Loading Screen", tokens.magenta) { onReplaySplash() }
+            }
             DrawerMenuRow(Icons.Filled.Info, "About App", tokens.textMuted) { onAbout() }
             DrawerMenuRow(Icons.Filled.Share, "Share App", tokens.textMuted) { onShare() }
             DrawerMenuRow(Icons.Filled.StarOutline, "Rate Us", tokens.textMuted) { onRate() }
@@ -506,16 +546,25 @@ private fun DrawerMenuRow(
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(modifier = Modifier.width(14.dp))
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(iconTint.copy(alpha = 0.16f))
+                .border(1.dp, iconTint.copy(alpha = 0.35f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = iconTint,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
@@ -540,10 +589,10 @@ fun GlowingComposerBar(
         modifier = modifier
             .fillMaxWidth()
             .shadow(
-                elevation = if (hasText) 16.dp else 8.dp,
+                elevation = if (hasText) 18.dp else 10.dp,
                 shape = RoundedCornerShape(28.dp),
-                ambientColor = tokens.blue.copy(alpha = 0.45f),
-                spotColor = tokens.cyan.copy(alpha = 0.35f)
+                ambientColor = tokens.magenta.copy(alpha = 0.45f),
+                spotColor = tokens.cyan.copy(alpha = 0.4f)
             )
             .clip(RoundedCornerShape(28.dp))
             .background(
@@ -552,10 +601,14 @@ fun GlowingComposerBar(
                 )
             )
             .border(
-                width = if (hasText) 1.4.dp else 1.dp,
+                width = if (hasText) 1.6.dp else 1.2.dp,
                 brush = Brush.horizontalGradient(
-                    if (hasText) listOf(tokens.blue.copy(alpha = 0.8f), tokens.cyan.copy(alpha = 0.9f), tokens.violet.copy(alpha = 0.7f))
-                    else listOf(tokens.border, tokens.blue.copy(alpha = 0.45f), tokens.cyan.copy(alpha = 0.38f))
+                    if (hasText) listOf(tokens.cyan, tokens.violet, tokens.magenta, tokens.gold)
+                    else listOf(
+                        tokens.cyan.copy(alpha = 0.55f),
+                        tokens.violet.copy(alpha = 0.5f),
+                        tokens.magenta.copy(alpha = 0.55f)
+                    )
                 ),
                 shape = RoundedCornerShape(28.dp)
             )
@@ -622,8 +675,8 @@ fun GlowingComposerBar(
                     Brush.linearGradient(
                         when {
                             isGenerating -> listOf(tokens.panelElevated, tokens.border)
-                            hasText -> listOf(tokens.cyan, tokens.blue, tokens.violet)
-                            else -> listOf(tokens.blue.copy(alpha = 0.8f), tokens.cyan.copy(alpha = 0.7f))
+                            hasText -> listOf(tokens.magenta, tokens.violet, tokens.cyan)
+                            else -> listOf(tokens.violet, tokens.blue, tokens.cyan)
                         }
                     )
                 )
@@ -732,7 +785,7 @@ fun FormattedMessageBubble(
                 .clip(bubbleShape)
                 .background(
                     if (isUser) {
-                        Brush.linearGradient(listOf(tokens.blue, tokens.violet.copy(alpha = 0.9f)))
+                        Brush.linearGradient(listOf(tokens.blue, tokens.violet, tokens.magenta))
                     } else {
                         Brush.verticalGradient(
                             listOf(tokens.panelElevated.copy(alpha = 0.96f), tokens.panel.copy(alpha = 0.95f))
@@ -742,9 +795,9 @@ fun FormattedMessageBubble(
                 .border(
                     width = 1.dp,
                     brush = if (isUser) {
-                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.25f), tokens.cyan.copy(alpha = 0.2f)))
+                        Brush.linearGradient(listOf(Color.White.copy(alpha = 0.35f), tokens.gold.copy(alpha = 0.3f)))
                     } else {
-                        Brush.linearGradient(listOf(tokens.cyan.copy(alpha = 0.32f), tokens.border))
+                        Brush.linearGradient(listOf(tokens.cyan.copy(alpha = 0.45f), tokens.magenta.copy(alpha = 0.35f), tokens.border))
                     },
                     shape = bubbleShape
                 )

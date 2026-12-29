@@ -20,11 +20,14 @@ import com.example.data.AssistantMode
 import com.example.data.ChatMessage
 import com.example.data.ChatRepository
 import com.example.data.Conversation
+import com.example.data.ElevenLabsService
 import com.example.data.UserProfile
+import com.example.data.VOICE_ENGINE_ELEVENLABS
 import com.google.firebase.auth.FirebaseUser
 import com.example.data.GeneratedVoiceClip
 import com.example.data.ImageGenUiState
 import com.example.data.ImagePromptRecord
+import com.example.data.LocalHistoryRepository
 import com.example.data.MediaAttachment
 import com.example.data.NEURAL_VOICES
 import com.example.data.NeuralVoiceProfile
@@ -55,15 +58,18 @@ private const val TAG = "SandipViewModel"
 private const val MAX_INLINE_BYTES = 18 * 1024 * 1024
 
 class SandipViewModel(
-    private val currentUserId: String,
+    private val currentUserId: String?,
     private val currentUserEmail: String?,
-    private val historyRepository: ChatRepository,
-    private val adminRepository: AdminRepository,
+    private val historyRepository: ChatRepository?,
+    private val localHistoryRepository: LocalHistoryRepository,
+    private val adminRepository: AdminRepository?,
     private val preferencesRepository: PreferencesRepository,
-    private val aiService: SandipAiService = SandipAiService()
+    private val aiService: SandipAiService = SandipAiService(),
+    private val elevenLabsService: ElevenLabsService = ElevenLabsService()
 ) : ViewModel() {
 
     val isAdmin: Boolean = AdminAccess.isAdmin(currentUserEmail)
+    private val effectiveUserId: String = currentUserId ?: "local"
 
     private val _currentScreen = MutableStateFlow(AppScreen.HOME)
     val currentScreen: StateFlow<AppScreen> = _currentScreen.asStateFlow()
@@ -106,6 +112,15 @@ class SandipViewModel(
     private val _previewVoiceId = MutableStateFlow<String?>(null)
     val previewVoiceId: StateFlow<String?> = _previewVoiceId.asStateFlow()
 
+    private val _elevenLabsVoices = MutableStateFlow<List<NeuralVoiceProfile>>(emptyList())
+    val elevenLabsVoices: StateFlow<List<NeuralVoiceProfile>> = _elevenLabsVoices.asStateFlow()
+
+    private val _elevenLabsBusy = MutableStateFlow(false)
+    val elevenLabsBusy: StateFlow<Boolean> = _elevenLabsBusy.asStateFlow()
+
+    private val _elevenLabsStatus = MutableStateFlow<String?>(null)
+    val elevenLabsStatus: StateFlow<String?> = _elevenLabsStatus.asStateFlow()
+
     private val _voiceReplyText = MutableStateFlow("")
     val voiceReplyText: StateFlow<String> = _voiceReplyText.asStateFlow()
 
@@ -130,8 +145,9 @@ class SandipViewModel(
             initialValue = SettingsData()
         )
 
-    val conversationsState: StateFlow<UiState<List<Conversation>>> = historyRepository
-        .observeConversations()
+    val conversationsState: StateFlow<UiState<List<Conversation>>> = (
+        historyRepository?.observeConversations() ?: localHistoryRepository.observeConversations()
+        )
         .map<List<Conversation>, UiState<List<Conversation>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -149,16 +165,19 @@ class SandipViewModel(
     private val _isSavingAdminConfig = MutableStateFlow(false)
     val isSavingAdminConfig: StateFlow<Boolean> = _isSavingAdminConfig.asStateFlow()
 
-    val appConfig: StateFlow<AppConfig> = adminRepository
-        .observeAppConfig()
-        .catch { emit(AppConfig()) }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(5000L),
-            initialValue = AppConfig()
-        )
+    val appConfig: StateFlow<AppConfig> = if (adminRepository != null) {
+        adminRepository.observeAppConfig()
+            .catch { emit(AppConfig()) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(5000L),
+                initialValue = AppConfig()
+            )
+    } else {
+        MutableStateFlow(AppConfig()).asStateFlow()
+    }
 
-    val adminUsersState: StateFlow<UiState<List<UserProfile>>> = if (isAdmin) {
+    val adminUsersState: StateFlow<UiState<List<UserProfile>>> = if (isAdmin && adminRepository != null) {
         adminRepository.observeAllUsers()
             .map<List<UserProfile>, UiState<List<UserProfile>>> { UiState.Success(it) }
             .catch { error ->
@@ -177,8 +196,9 @@ class SandipViewModel(
         MutableStateFlow<UiState<List<UserProfile>>>(UiState.Success(emptyList())).asStateFlow()
     }
 
-    val imagePromptsState: StateFlow<UiState<List<ImagePromptRecord>>> = historyRepository
-        .observeImagePrompts()
+    val imagePromptsState: StateFlow<UiState<List<ImagePromptRecord>>> = (
+        historyRepository?.observeImagePrompts() ?: localHistoryRepository.observeImagePrompts()
+        )
         .map<List<ImagePromptRecord>, UiState<List<ImagePromptRecord>>> { UiState.Success(it) }
         .catch { error ->
             val firestoreError = generateSequence(error) { it.cause }
@@ -249,7 +269,8 @@ class SandipViewModel(
     private fun observeMessagesFor(conversationId: String) {
         messageObserverJob?.cancel()
         messageObserverJob = viewModelScope.launch {
-            historyRepository.observeMessages(conversationId)
+            (historyRepository?.observeMessages(conversationId)
+                ?: localHistoryRepository.observeMessages(conversationId))
                 .catch { error ->
                     if (error is CancellationException) throw error
                     _chatError.value = error.message ?: "Failed to sync messages."
@@ -279,7 +300,7 @@ class SandipViewModel(
         val currentHistory = _messages.value
         val localUserMsg = ChatMessage(
             id = "local_${System.currentTimeMillis()}",
-            userId = currentUserId,
+            userId = effectiveUserId,
             role = "user",
             text = effectivePrompt,
             attachmentName = attachment?.name
@@ -295,7 +316,7 @@ class SandipViewModel(
 
                 if (shouldSave) {
                     if (convId == null) {
-                        val createRes = historyRepository.createConversation(
+                        val createRes = createConversationRecord(
                             title = effectivePrompt.take(48),
                             mode = mode,
                             firstMessage = effectivePrompt
@@ -310,7 +331,7 @@ class SandipViewModel(
                     }
                     convId?.let { id ->
                         persistedCount += 1
-                        historyRepository.addMessage(
+                        addMessageRecord(
                             conversationId = id,
                             role = "user",
                             text = effectivePrompt,
@@ -339,7 +360,7 @@ class SandipViewModel(
                 } else {
                     val resolvedConvId = convId
                     if (shouldSave && resolvedConvId != null) {
-                        historyRepository.addMessage(
+                        addMessageRecord(
                             conversationId = resolvedConvId,
                             role = "assistant",
                             text = fullReply,
@@ -348,7 +369,7 @@ class SandipViewModel(
                     } else {
                         val localAiMsg = ChatMessage(
                             id = "local_ai_${System.currentTimeMillis()}",
-                            userId = currentUserId,
+                            userId = effectiveUserId,
                             role = "assistant",
                             text = fullReply
                         )
@@ -415,13 +436,13 @@ class SandipViewModel(
                     _voiceReplyText.value = reply
                     onSpeakReply(reply)
                     if (cfg.autoSaveChats) {
-                        historyRepository.createConversation(
+                        createConversationRecord(
                             title = "Voice: ${text.take(36)}",
                             mode = AssistantMode.VOICE,
                             firstMessage = text
                         ).onSuccess { convId ->
-                            historyRepository.addMessage(convId, "user", text, newCount = 1L)
-                            historyRepository.addMessage(convId, "assistant", reply, newCount = 2L)
+                            addMessageRecord(convId, "user", text, newCount = 1L)
+                            addMessageRecord(convId, "assistant", reply, newCount = 2L)
                         }
                     }
                 } else {
@@ -456,7 +477,7 @@ class SandipViewModel(
                 val bitmap = aiService.generateImage(cleanPrompt, stylePreset)
                 _imageGenState.value = ImageGenUiState.Success(bitmap, cleanPrompt)
                 if (settings.value.autoSaveChats) {
-                    historyRepository.saveImagePrompt(cleanPrompt, stylePreset)
+                    saveImagePromptRecord(cleanPrompt, stylePreset)
                 }
             } catch (e: TimeoutCancellationException) {
                 _imageGenState.value = ImageGenUiState.Error(
@@ -516,7 +537,8 @@ class SandipViewModel(
             _voiceGenState.value = VoiceGenUiState.Error("Start typing here before generating.")
             return
         }
-        val firstVoice = NEURAL_VOICES.firstOrNull { it.id == activeBlocks.first().voiceId } ?: NEURAL_VOICES.first()
+        val allVoices = _elevenLabsVoices.value + NEURAL_VOICES
+        val firstVoice = allVoices.firstOrNull { it.id == activeBlocks.first().voiceId } ?: allVoices.first()
         _voiceGenState.value = VoiceGenUiState.Generating(
             if (activeBlocks.size == 1) "Generating ${firstVoice.displayName}..."
             else "Generating 1/${activeBlocks.size}..."
@@ -524,21 +546,32 @@ class SandipViewModel(
 
         viewModelScope.launch {
             try {
+                val apiKey = settings.value.elevenLabsApiKey.trim()
                 val wavSegments = mutableListOf<ByteArray>()
                 for ((index, block) in activeBlocks.withIndex()) {
-                    val voice = NEURAL_VOICES.firstOrNull { it.id == block.voiceId } ?: NEURAL_VOICES.first()
+                    val voice = allVoices.firstOrNull { it.id == block.voiceId } ?: allVoices.first()
                     if (activeBlocks.size > 1) {
                         _voiceGenState.value = VoiceGenUiState.Generating("Generating ${index + 1}/${activeBlocks.size} (${voice.displayName})...")
                     }
-                    val wav = aiService.generateNeuralSpeech(
-                        script = block.text.trim(),
-                        voiceId = voice.backendVoiceId,
-                        languageLabel = languageLabel,
-                        styleDirection = style.promptDirection,
-                        expressiveness = expressiveness,
-                        pace = pace,
-                        personaDirection = voice.personaDirection
-                    )
+                    val wav = if (voice.engine == VOICE_ENGINE_ELEVENLABS) {
+                        elevenLabsService.generateSpeechWav(
+                            rawApiKey = apiKey,
+                            voiceId = voice.backendVoiceId,
+                            text = block.text.trim(),
+                            expressiveness = expressiveness,
+                            pace = pace
+                        )
+                    } else {
+                        aiService.generateNeuralSpeech(
+                            script = block.text.trim(),
+                            voiceId = voice.backendVoiceId,
+                            languageLabel = languageLabel,
+                            styleDirection = style.promptDirection,
+                            expressiveness = expressiveness,
+                            pace = pace,
+                            personaDirection = voice.personaDirection
+                        )
+                    }
                     wavSegments.add(wav)
                 }
 
@@ -559,7 +592,7 @@ class SandipViewModel(
                 }
 
                 val distinctVoiceNames = activeBlocks.map { b ->
-                    NEURAL_VOICES.firstOrNull { it.id == b.voiceId }?.displayName ?: b.voiceId
+                    allVoices.firstOrNull { it.id == b.voiceId }?.displayName ?: b.voiceId
                 }.distinct()
                 val labelVoice = if (distinctVoiceNames.size == 1) distinctVoiceNames.first()
                 else distinctVoiceNames.joinToString(" + ")
@@ -568,7 +601,7 @@ class SandipViewModel(
                     activeBlocks.first().text.trim()
                 } else {
                     activeBlocks.joinToString("\n") { b ->
-                        val name = NEURAL_VOICES.firstOrNull { it.id == b.voiceId }?.displayName ?: b.voiceId
+                        val name = allVoices.firstOrNull { it.id == b.voiceId }?.displayName ?: b.voiceId
                         "$name: ${b.text.trim()}"
                     }
                 }
@@ -676,15 +709,25 @@ class SandipViewModel(
                     onReady(cachedFile)
                     return@launch
                 }
-                val wavBytes = aiService.generateNeuralSpeech(
-                    script = sample,
-                    voiceId = voice.backendVoiceId,
-                    languageLabel = if (langKey == "hi") "Hinglish" else "English",
-                    styleDirection = "in a natural, crisp, engaging studio voice",
-                    expressiveness = 0.62f,
-                    pace = 1.0f,
-                    personaDirection = voice.personaDirection
-                )
+                val wavBytes = if (voice.engine == VOICE_ENGINE_ELEVENLABS) {
+                    elevenLabsService.generateSpeechWav(
+                        rawApiKey = settings.value.elevenLabsApiKey.trim(),
+                        voiceId = voice.backendVoiceId,
+                        text = sample,
+                        expressiveness = 0.58f,
+                        pace = 1.0f
+                    )
+                } else {
+                    aiService.generateNeuralSpeech(
+                        script = sample,
+                        voiceId = voice.backendVoiceId,
+                        languageLabel = if (langKey == "hi") "Hinglish" else "English",
+                        styleDirection = "in a natural, crisp, engaging studio voice",
+                        expressiveness = 0.62f,
+                        pace = 1.0f,
+                        personaDirection = voice.personaDirection
+                    )
+                }
                 withContext(Dispatchers.IO) {
                     cachedFile.writeBytes(wavBytes)
                 }
@@ -787,7 +830,9 @@ class SandipViewModel(
 
     fun deleteConversation(conversationId: String) {
         viewModelScope.launch {
-            historyRepository.deleteConversation(conversationId)
+            val res = historyRepository?.deleteConversation(conversationId)
+                ?: localHistoryRepository.deleteConversation(conversationId)
+            res
                 .onSuccess {
                     if (_activeConversationId.value == conversationId) {
                         _activeConversationId.value = null
@@ -800,6 +845,26 @@ class SandipViewModel(
                 }
         }
     }
+
+    private suspend fun createConversationRecord(
+        title: String,
+        mode: AssistantMode,
+        firstMessage: String
+    ): Result<String> = historyRepository?.createConversation(title, mode, firstMessage)
+        ?: localHistoryRepository.createConversation(title, mode, firstMessage)
+
+    private suspend fun addMessageRecord(
+        conversationId: String,
+        role: String,
+        text: String,
+        attachmentName: String? = null,
+        newCount: Long
+    ): Result<String> = historyRepository?.addMessage(conversationId, role, text, attachmentName, newCount)
+        ?: localHistoryRepository.addMessage(conversationId, role, text, attachmentName, newCount)
+
+    private suspend fun saveImagePromptRecord(prompt: String, stylePreset: String): Result<String> =
+        historyRepository?.saveImagePrompt(prompt, stylePreset)
+            ?: localHistoryRepository.saveImagePrompt(prompt, stylePreset)
 
     fun updateModel(modelId: String) {
         viewModelScope.launch { preferencesRepository.setModelId(modelId) }
@@ -821,9 +886,65 @@ class SandipViewModel(
         viewModelScope.launch { preferencesRepository.setShowNotifications(enabled) }
     }
 
+    fun saveAndTestElevenLabsKey(rawKey: String) {
+        val clean = rawKey.trim()
+        if (clean.isEmpty()) {
+            _elevenLabsStatus.value = "Please paste a valid ElevenLabs API key."
+            return
+        }
+        _elevenLabsBusy.value = true
+        _elevenLabsStatus.value = "Connecting to ElevenLabs..."
+        viewModelScope.launch {
+            try {
+                val voices = elevenLabsService.fetchVoices(clean)
+                preferencesRepository.setElevenLabsApiKey(clean)
+                _elevenLabsVoices.value = voices
+                val msg = "Connected! ${voices.size} ElevenLabs voices ready in Voice Studio."
+                _elevenLabsStatus.value = msg
+                _toastMessage.value = msg
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "ElevenLabs connection failed: ${e.message}")
+                val errMsg = formatUserError(e, "Failed to verify ElevenLabs API key.")
+                _elevenLabsStatus.value = errMsg
+                _toastMessage.value = errMsg
+            } finally {
+                _elevenLabsBusy.value = false
+            }
+        }
+    }
+
+    fun refreshElevenLabsVoices(apiKey: String) {
+        val clean = apiKey.trim()
+        if (clean.isEmpty() || _elevenLabsBusy.value) return
+        viewModelScope.launch {
+            try {
+                val voices = elevenLabsService.fetchVoices(clean)
+                _elevenLabsVoices.value = voices
+                _elevenLabsStatus.value = "Connected! ${voices.size} ElevenLabs voices ready."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "ElevenLabs refresh failed: ${e.message}")
+            }
+        }
+    }
+
+    fun clearElevenLabsKey() {
+        viewModelScope.launch {
+            preferencesRepository.setElevenLabsApiKey("")
+            _elevenLabsVoices.value = emptyList()
+            _elevenLabsStatus.value = null
+            _toastMessage.value = "ElevenLabs API key removed"
+        }
+    }
+
     fun clearAllData() {
         viewModelScope.launch {
-            historyRepository.clearAllUserData()
+            val res = historyRepository?.clearAllUserData()
+                ?: localHistoryRepository.clearAllData()
+            res
                 .onSuccess {
                     preferencesRepository.resetDefaults()
                     _activeConversationId.value = null
@@ -852,8 +973,9 @@ class SandipViewModel(
     }
 
     fun syncUserProfile(user: FirebaseUser) {
+        val repo = adminRepository ?: return
         viewModelScope.launch {
-            adminRepository.syncCurrentUserProfile(user)
+            repo.syncCurrentUserProfile(user)
         }
     }
 
@@ -864,10 +986,11 @@ class SandipViewModel(
         imageGenEnabled: Boolean,
         maintenanceMode: Boolean
     ) {
+        val repo = adminRepository ?: return
         if (!isAdmin) return
         _isSavingAdminConfig.value = true
         viewModelScope.launch {
-            adminRepository.saveAppConfig(
+            repo.saveAppConfig(
                 announcement = announcement,
                 announcementEnabled = announcementEnabled,
                 voiceStudioEnabled = voiceStudioEnabled,
@@ -883,9 +1006,10 @@ class SandipViewModel(
     }
 
     fun deleteUserProfile(userId: String) {
+        val repo = adminRepository ?: return
         if (!isAdmin) return
         viewModelScope.launch {
-            adminRepository.deleteUserProfile(userId)
+            repo.deleteUserProfile(userId)
                 .onSuccess {
                     _toastMessage.value = "User removed from directory"
                 }
@@ -898,16 +1022,18 @@ class SandipViewModel(
     companion object {
         fun provideFactory(
             context: Context,
-            userId: String,
+            userId: String?,
             userEmail: String?
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val appCtx = context.applicationContext
+                val signedIn = !userId.isNullOrBlank()
                 SandipViewModel(
                     currentUserId = userId,
                     currentUserEmail = userEmail,
-                    historyRepository = ChatRepository(appCtx),
-                    adminRepository = AdminRepository(appCtx),
+                    historyRepository = if (signedIn) ChatRepository(appCtx) else null,
+                    localHistoryRepository = LocalHistoryRepository(appCtx),
+                    adminRepository = if (signedIn) AdminRepository(appCtx) else null,
                     preferencesRepository = PreferencesRepository(appCtx)
                 )
             }

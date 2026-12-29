@@ -28,6 +28,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.ChatBubble
 import androidx.compose.material.icons.filled.CheckCircle
@@ -37,6 +39,7 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Memory
@@ -50,13 +53,18 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Summarize
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -77,9 +85,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import com.example.data.AiModels
 import com.example.data.AssistantMode
 import com.example.data.Conversation
@@ -504,13 +515,26 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onClearAllData: () -> Unit,
     onOpenHelp: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOptionalSignIn: (() -> Unit)? = null,
+    elevenLabsBusy: Boolean = false,
+    elevenLabsStatus: String? = null,
+    elevenLabsVoiceCount: Int = 0,
+    onSaveElevenLabsKey: (String) -> Unit = {},
+    onClearElevenLabsKey: () -> Unit = {},
+    onGetElevenLabsKey: () -> Unit = {}
 ) {
     BackHandler { onBack() }
     val tokens = SandipTheme.tokens
     var showModelDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
+    var elevenLabsKeyDraft by remember { mutableStateOf(settings.elevenLabsApiKey) }
+    var showKeyText by remember { mutableStateOf(false) }
+
+    LaunchedEffect(settings.elevenLabsApiKey) {
+        elevenLabsKeyDraft = settings.elevenLabsApiKey
+    }
 
     val selectedModel = AiModels.resolve(settings.selectedModelId)
 
@@ -645,6 +669,192 @@ fun SettingsScreen(
                 }
             }
 
+            // ElevenLabs API Key configuration card
+            val hasSavedKey = settings.elevenLabsApiKey.isNotBlank()
+            Text(
+                text = "ElevenLabs Voice API",
+                style = MaterialTheme.typography.titleMedium,
+                color = tokens.textMuted,
+                modifier = Modifier.padding(start = 4.dp)
+            )
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = tokens.panel,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (hasSavedKey) tokens.emerald.copy(alpha = 0.55f) else tokens.border
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Key,
+                                contentDescription = null,
+                                tint = tokens.cyan,
+                                modifier = Modifier.size(21.dp)
+                            )
+                            Text(
+                                text = "ElevenLabs API Key",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = tokens.textPrimary
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(50),
+                            color = if (hasSavedKey) tokens.emerald.copy(alpha = 0.16f) else tokens.bgDeep,
+                            border = BorderStroke(
+                                1.dp,
+                                if (hasSavedKey) tokens.emerald.copy(alpha = 0.55f) else tokens.border
+                            )
+                        ) {
+                            Text(
+                                text = if (hasSavedKey) {
+                                    if (elevenLabsVoiceCount > 0) "$elevenLabsVoiceCount Voices" else "Saved"
+                                } else "Optional",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (hasSavedKey) tokens.emerald else tokens.textMuted,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    Text(
+                        text = "Apni ElevenLabs API key paste karein taaki AI Voice Studio mein real ElevenLabs voices (including Bunty ya aapki library voices) load ho sakein. Key sirf aapke phone par save hoti hai.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textMuted
+                    )
+
+                    OutlinedTextField(
+                        value = elevenLabsKeyDraft,
+                        onValueChange = { elevenLabsKeyDraft = it },
+                        placeholder = { Text("sk_... paste ElevenLabs API key") },
+                        singleLine = true,
+                        visualTransformation = if (showKeyText) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(
+                                onClick = { showKeyText = !showKeyText },
+                                modifier = Modifier.testTag("elevenlabs_toggle_visibility")
+                            ) {
+                                Icon(
+                                    imageVector = if (showKeyText) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                    contentDescription = if (showKeyText) "Hide API key" else "Show API key",
+                                    tint = tokens.textMuted
+                                )
+                            }
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = tokens.cyan,
+                            unfocusedBorderColor = tokens.border,
+                            focusedContainerColor = tokens.bgDeep,
+                            unfocusedContainerColor = tokens.bgDeep,
+                            focusedTextColor = tokens.textPrimary,
+                            unfocusedTextColor = tokens.textPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("elevenlabs_api_key_input")
+                    )
+
+                    if (!elevenLabsStatus.isNullOrBlank()) {
+                        Text(
+                            text = elevenLabsStatus,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (elevenLabsStatus.contains("connected", ignoreCase = true) ||
+                                elevenLabsStatus.contains("ready", ignoreCase = true)
+                            ) tokens.emerald else tokens.amber
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onGetElevenLabsKey,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, tokens.cyan.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("elevenlabs_get_key_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                contentDescription = null,
+                                tint = tokens.cyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Get Key",
+                                color = tokens.cyan,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Button(
+                            onClick = { onSaveElevenLabsKey(elevenLabsKeyDraft.trim()) },
+                            enabled = !elevenLabsBusy && elevenLabsKeyDraft.trim().isNotEmpty(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tokens.cyan,
+                                contentColor = Color(0xFF06101B)
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("elevenlabs_save_key_button")
+                        ) {
+                            if (elevenLabsBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = Color(0xFF06101B)
+                                )
+                            } else {
+                                Text(
+                                    text = "Save & Test",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+
+                    if (hasSavedKey) {
+                        TextButton(
+                            onClick = {
+                                elevenLabsKeyDraft = ""
+                                onClearElevenLabsKey()
+                            },
+                            modifier = Modifier
+                                .align(Alignment.End)
+                                .testTag("elevenlabs_remove_key_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DeleteOutline,
+                                contentDescription = null,
+                                tint = tokens.danger,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Remove Key", color = tokens.danger)
+                        }
+                    }
+                }
+            }
+
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = tokens.panel,
@@ -652,6 +862,16 @@ fun SettingsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column {
+                    if (userEmail == null && onOptionalSignIn != null) {
+                        SettingsNavRow(
+                            icon = Icons.Filled.AccountCircle,
+                            title = "Admin / Cloud Sign-In",
+                            value = "Optional",
+                            tag = "setting_optional_signin",
+                            onClick = onOptionalSignIn
+                        )
+                        HorizontalDivider(color = tokens.border.copy(alpha = 0.6f))
+                    }
                     SettingsNavRow(Icons.AutoMirrored.Filled.HelpOutline, "Help & Support", "", "setting_help") { onOpenHelp() }
                     HorizontalDivider(color = tokens.border.copy(alpha = 0.6f))
                     SettingsNavRow(Icons.Filled.Info, "About App", "", "setting_about") { onOpenAbout() }
