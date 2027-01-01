@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/ic_sandip_logo_1798468464220"
+        android:drawable="@drawable/zeno_store_logo_custom"
         android:gravity="center" />
 </layer-list>

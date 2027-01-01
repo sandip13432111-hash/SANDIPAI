@@ -1,10 +1,13 @@
 package com.example
 
+import android.Manifest
 import android.content.Intent
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -12,31 +15,26 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -48,667 +46,680 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.credentials.CredentialManager
-import com.example.core.ImageSaver
+import com.example.core.ChatNotificationHelper
 import com.example.core.configureAppCheck
+import com.example.core.findActivity
 import com.example.core.onGoogleSignInClicked
 import com.example.core.signOutWithCleanup
-import com.example.data.AiModels
-import com.example.data.AppScreen
-import com.example.data.AssistantMode
-import com.example.data.ELEVENLABS_API_KEYS_URL
-import com.example.data.NEURAL_VOICES
-import com.example.data.UiState
-import com.example.ui.SandipViewModel
-import com.example.ui.components.SandipBottomBar
-import com.example.ui.components.SandipDrawerContent
-import com.example.ui.screens.AdminScreen
-import com.example.ui.screens.AuthScreen
-import com.example.ui.screens.ChatScreen
-import com.example.ui.screens.HistoryScreen
-import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.ImageGenScreen
-import com.example.ui.screens.VoiceGenScreen
-import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.SplashScreen
-import com.example.ui.screens.ToolsScreen
-import com.example.ui.screens.VoiceChatScreen
-import com.example.ui.theme.SandipAiTheme
-import com.example.ui.theme.SandipBgDark
-import com.example.ui.theme.SandipTheme
+import com.example.data.AppStatus
+import com.example.data.STORE_NAME
+import com.example.data.STORE_TAGLINE
+import com.example.data.SUPER_ADMIN_EMAIL
+import com.example.data.ZenoScreen
+import com.example.data.ZenoTab
+import com.example.ui.ZenoViewModel
+import com.example.ui.components.ZenoBottomBar
+import com.example.ui.components.ZenoLogoMark
+import com.example.ui.components.ZenoTopBar
+import com.example.ui.screens.AccountMenuBottomSheet
+import com.example.ui.screens.AdminDashboardScreen
+import com.example.ui.screens.AppDetailsScreen
+import com.example.ui.screens.CatalogTabScreen
+import com.example.ui.screens.CommunityChatScreen
+import com.example.ui.screens.DownloadsScreen
+import com.example.ui.screens.HomeStoreScreen
+import com.example.ui.screens.LoginGateScreen
+import com.example.ui.screens.MyAppsScreen
+import com.example.ui.screens.NotificationsScreen
+import com.example.ui.screens.ProfileScreen
+import com.example.ui.screens.PublishAppScreen
+import com.example.ui.screens.SettingsInfoScreen
+import com.example.ui.screens.ZenoSplashScreen
+import com.example.ui.theme.ZenoStoreTheme
+import com.example.ui.theme.ZenoTheme
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 
 class MainActivity : ComponentActivity() {
+    private val openChatSignal = MutableStateFlow(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Configure App Check with launch intent before any UI, ViewModels, or Firebase operations
         configureAppCheck(this, intent)
-
+        ChatNotificationHelper.ensureChannel(this)
+        if (intent?.getBooleanExtra(ChatNotificationHelper.EXTRA_OPEN_CHAT_TAB, false) == true) {
+            openChatSignal.value = true
+        }
         enableEdgeToEdge(
-            statusBarStyle = SystemBarStyle.dark(Color.Transparent.toArgb()),
-            navigationBarStyle = SystemBarStyle.dark(SandipBgDark.toArgb())
+            statusBarStyle = SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb()),
+            navigationBarStyle = SystemBarStyle.light(Color.Transparent.toArgb(), Color.Transparent.toArgb())
         )
-
         setContent {
-            var showSplash by remember { mutableStateOf(true) }
-            var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-            DisposableEffect(Unit) {
-                val listener = FirebaseAuth.AuthStateListener { auth ->
-                    currentUser = auth.currentUser
-                }
-                Firebase.auth.addAuthStateListener(listener)
-                onDispose {
-                    Firebase.auth.removeAuthStateListener(listener)
-                }
-            }
-
-            Box(modifier = Modifier.fillMaxSize()) {
-                val user = currentUser
-                key(user?.uid ?: "guest") {
-                    SandipAppShell(
-                        user = user,
-                        onReplaySplash = { showSplash = true }
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = showSplash,
-                    enter = fadeIn(animationSpec = tween(260)),
-                    exit = fadeOut(animationSpec = tween(550))
-                ) {
-                    SandipAiTheme(darkTheme = true) {
-                        SplashScreen(onFinished = { showSplash = false })
-                    }
-                }
+            ZenoStoreTheme {
+                val openChat by openChatSignal.collectAsStateWithLifecycle()
+                ZenoStoreApp(
+                    openChatRequested = openChat,
+                    onConsumeOpenChat = { openChatSignal.value = false }
+                )
             }
         }
     }
-}
 
-private enum class InfoDialogType {
-    ABOUT,
-    PRIVACY,
-    HELP,
-    PRO,
-    CREDITS
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(ChatNotificationHelper.EXTRA_OPEN_CHAT_TAB, false)) {
+            openChatSignal.value = true
+        }
+    }
 }
 
 @Composable
-private fun SandipAppShell(
-    user: FirebaseUser?,
-    onReplaySplash: () -> Unit = {}
+private fun ZenoStoreApp(
+    openChatRequested: Boolean,
+    onConsumeOpenChat: () -> Unit
 ) {
     val context = LocalContext.current
-    val credentialManager = remember(context) { CredentialManager.create(context) }
-    val viewModel: SandipViewModel = viewModel(
-        key = user?.uid ?: "guest",
-        factory = SandipViewModel.provideFactory(context, user?.uid, user?.email)
-    )
-
-    LaunchedEffect(user?.uid) {
-        if (user != null) {
-            viewModel.syncUserProfile(user)
-        }
-    }
-
-    val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val appConfig by viewModel.appConfig.collectAsStateWithLifecycle()
-    val adminUsersState by viewModel.adminUsersState.collectAsStateWithLifecycle()
-    val isSavingAdminConfig by viewModel.isSavingAdminConfig.collectAsStateWithLifecycle()
-    val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
-    val activeMode by viewModel.activeMode.collectAsStateWithLifecycle()
-    val messages by viewModel.messages.collectAsStateWithLifecycle()
-    val streamingReply by viewModel.streamingReply.collectAsStateWithLifecycle()
-    val isGenerating by viewModel.isGenerating.collectAsStateWithLifecycle()
-    val chatError by viewModel.chatError.collectAsStateWithLifecycle()
-    val pendingAttachment by viewModel.pendingAttachment.collectAsStateWithLifecycle()
-    val imageGenState by viewModel.imageGenState.collectAsStateWithLifecycle()
-    val voiceScriptBusy by viewModel.voiceScriptBusy.collectAsStateWithLifecycle()
-    val voiceGenState by viewModel.voiceGenState.collectAsStateWithLifecycle()
-    val voiceHistory by viewModel.voiceHistory.collectAsStateWithLifecycle()
-    val previewVoiceId by viewModel.previewVoiceId.collectAsStateWithLifecycle()
-    val elevenLabsVoices by viewModel.elevenLabsVoices.collectAsStateWithLifecycle()
-    val elevenLabsBusy by viewModel.elevenLabsBusy.collectAsStateWithLifecycle()
-    val elevenLabsStatus by viewModel.elevenLabsStatus.collectAsStateWithLifecycle()
-    val conversationsState by viewModel.conversationsState.collectAsStateWithLifecycle()
-    val imagePromptsState by viewModel.imagePromptsState.collectAsStateWithLifecycle()
-    val voiceUserTranscript by viewModel.voiceUserTranscript.collectAsStateWithLifecycle()
-    val voiceReplyText by viewModel.voiceReplyText.collectAsStateWithLifecycle()
-    val voiceBusy by viewModel.voiceBusy.collectAsStateWithLifecycle()
-    val voiceError by viewModel.voiceError.collectAsStateWithLifecycle()
-    val toastMessage by viewModel.toastMessage.collectAsStateWithLifecycle()
-
-    LaunchedEffect(settings.elevenLabsApiKey) {
-        if (settings.elevenLabsApiKey.isNotBlank() && elevenLabsVoices.isEmpty()) {
-            viewModel.refreshElevenLabsVoices(settings.elevenLabsApiKey)
-        }
-    }
-
-    val allVoices = remember(elevenLabsVoices) {
-        elevenLabsVoices + NEURAL_VOICES
-    }
-
-    val navigateGuarded: (AppScreen) -> Unit = { target ->
-        when {
-            target == AppScreen.VOICE_GEN && !appConfig.voiceStudioEnabled && !viewModel.isAdmin ->
-                viewModel.showToast("AI Voice Studio is temporarily paused by Admin.")
-            target == AppScreen.IMAGE_GEN && !appConfig.imageGenEnabled && !viewModel.isAdmin ->
-                viewModel.showToast("AI Image Generator is temporarily paused by Admin.")
-            target == AppScreen.ADMIN && !viewModel.isAdmin ->
-                viewModel.showToast("Admin access is restricted.")
-            else -> viewModel.navigateTo(target)
-        }
-    }
-
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
+    var showSplash by remember { mutableStateOf(true) }
+    var isSigningIn by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var pendingWelcome by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { auth ->
+            currentUser = auth.currentUser
+        }
+        Firebase.auth.addAuthStateListener(listener)
+        onDispose { Firebase.auth.removeAuthStateListener(listener) }
+    }
+
+    val view = LocalView.current
+    DisposableEffect(showSplash) {
+        val window = context.findActivity()?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            controller.isAppearanceLightStatusBars = !showSplash
+            controller.isAppearanceLightNavigationBars = !showSplash
+        }
+        onDispose {}
+    }
+
+    LaunchedEffect(Unit) {
+        delay(5000)
+        showSplash = false
+    }
+
+    val triggerGoogleSignIn: ((String?) -> Unit) -> Unit = { onDone ->
+        isSigningIn = true
+        authError = null
+        onGoogleSignInClicked(
+            context = context,
+            credentialManager = credentialManager,
+            onAuthSuccess = {
+                val signedIn = Firebase.auth.currentUser
+                isSigningIn = false
+                authError = null
+                currentUser = signedIn
+                val isOwner = signedIn?.isEmailVerified == true &&
+                    signedIn.email.equals(SUPER_ADMIN_EMAIL, ignoreCase = true)
+                val msg = if (isOwner) {
+                    "Signed in as Super Admin! Open Settings for Admin Panel."
+                } else {
+                    "Signed in with Google!"
+                }
+                pendingWelcome = msg
+                onDone(msg)
+            },
+            onAuthCancelled = {
+                isSigningIn = false
+            },
+            onAuthError = { msg ->
+                isSigningIn = false
+                authError = msg
+                onDone(msg)
+            },
+            scope = scope
+        )
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        val signedInUser = currentUser
+        if (signedInUser == null) {
+            LoginGateScreen(
+                isSigningIn = isSigningIn,
+                errorMessage = authError,
+                onContinueWithGoogle = {
+                    triggerGoogleSignIn { /* transitions automatically on auth state change */ }
+                }
+            )
+        } else {
+            val vmKey = "zeno_${signedInUser.uid}_${signedInUser.email.orEmpty()}_${signedInUser.isEmailVerified}"
+            key(vmKey) {
+                val viewModel: ZenoViewModel = viewModel(
+                    key = vmKey,
+                    factory = ZenoViewModel.provideFactory(
+                        context = context,
+                        uid = signedInUser.uid,
+                        email = signedInUser.email,
+                        emailVerified = signedInUser.isEmailVerified
+                    )
+                )
+
+                LaunchedEffect(signedInUser.uid) {
+                    viewModel.syncUser(signedInUser)
+                    pendingWelcome?.let { msg ->
+                        viewModel.showToast(msg)
+                        pendingWelcome = null
+                    }
+                }
+
+                ZenoStoreContent(
+                    viewModel = viewModel,
+                    userEmail = signedInUser.email,
+                    googlePhotoUrl = signedInUser.photoUrl?.toString(),
+                    openChatRequested = openChatRequested,
+                    onConsumeOpenChat = onConsumeOpenChat,
+                    onSignIn = {
+                        triggerGoogleSignIn { msg ->
+                            if (!msg.isNullOrBlank()) viewModel.showToast(msg)
+                        }
+                    },
+                    onSignOut = {
+                        signOutWithCleanup(
+                            credentialManager = credentialManager,
+                            scope = scope,
+                            onSignOutComplete = {
+                                authError = null
+                                isSigningIn = false
+                                currentUser = null
+                                viewModel.selectTab(ZenoTab.HOME)
+                            }
+                        )
+                    }
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = showSplash,
+            exit = fadeOut(animationSpec = tween(550)) +
+                scaleOut(targetScale = 1.07f, animationSpec = tween(550))
+        ) {
+            ZenoSplashScreen(totalDurationMs = 5000)
+        }
+    }
+}
+
+@Composable
+private fun ZenoStoreContent(
+    viewModel: ZenoViewModel,
+    userEmail: String?,
+    googlePhotoUrl: String?,
+    openChatRequested: Boolean,
+    onConsumeOpenChat: () -> Unit,
+    onSignIn: () -> Unit,
+    onSignOut: () -> Unit
+) {
+    val context = LocalContext.current
+    val tokens = ZenoTheme.tokens
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var activeDialog by remember { mutableStateOf<InfoDialogType?>(null) }
+    val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val toast by viewModel.toast.collectAsStateWithLifecycle()
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.attachUri(context, it) }
+    val publishedApps by viewModel.publishedApps.collectAsStateWithLifecycle()
+    val storeConfig by viewModel.storeConfig.collectAsStateWithLifecycle()
+    val categories by viewModel.categories.collectAsStateWithLifecycle()
+    val notifications by viewModel.notifications.collectAsStateWithLifecycle()
+    val unreadNotificationsCount by viewModel.unreadNotificationsCount.collectAsStateWithLifecycle()
+
+    val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
+    val myApps by viewModel.myApps.collectAsStateWithLifecycle()
+    val downloads by viewModel.downloads.collectAsStateWithLifecycle()
+
+    val detailApp by viewModel.detailApp.collectAsStateWithLifecycle()
+    val detailNotFound by viewModel.detailNotFound.collectAsStateWithLifecycle()
+    val detailScreenshots by viewModel.detailScreenshots.collectAsStateWithLifecycle()
+    val detailReviews by viewModel.detailReviews.collectAsStateWithLifecycle()
+    val downloadProgress by viewModel.downloadProgress.collectAsStateWithLifecycle()
+    val isSubmittingApp by viewModel.isSubmittingApp.collectAsStateWithLifecycle()
+    val uploadProgress by viewModel.uploadProgress.collectAsStateWithLifecycle()
+    val publishError by viewModel.publishError.collectAsStateWithLifecycle()
+
+    val adminApps by viewModel.adminApps.collectAsStateWithLifecycle()
+    val adminUsers by viewModel.adminUsers.collectAsStateWithLifecycle()
+    val adminReports by viewModel.adminReports.collectAsStateWithLifecycle()
+    val isAdminBusy by viewModel.isAdminBusy.collectAsStateWithLifecycle()
+
+    val chatMessages by viewModel.chatMessages.collectAsStateWithLifecycle()
+    val unreadChatCount by viewModel.unreadChatCount.collectAsStateWithLifecycle()
+    val isSendingChat by viewModel.isSendingChat.collectAsStateWithLifecycle()
+    val chatError by viewModel.chatError.collectAsStateWithLifecycle()
+
+    var showAccountSheet by remember { mutableStateOf(false) }
+    var showHelpDialog by remember { mutableStateOf(false) }
+    var notificationsEnabled by remember {
+        mutableStateOf(ChatNotificationHelper.hasNotificationPermission(context))
+    }
+    var isAppInForeground by remember { mutableStateOf(true) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> {
+                    isAppInForeground = true
+                    notificationsEnabled = ChatNotificationHelper.hasNotificationPermission(context)
+                }
+                Lifecycle.Event.ON_PAUSE -> isAppInForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val pdfPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri: Uri? ->
-        uri?.let { viewModel.attachUri(context, it) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsEnabled = granted || ChatNotificationHelper.hasNotificationPermission(context)
+        if (granted) {
+            ChatNotificationHelper.ensureChannel(context)
+            viewModel.showToast("Message notifications enabled!")
+        } else {
+            viewModel.showToast("Enable notifications anytime from the Chat screen for message alerts.")
+        }
     }
 
-    LaunchedEffect(toastMessage) {
-        toastMessage?.let { msg ->
+    val requestNotifications: () -> Unit = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationsEnabled = ChatNotificationHelper.hasNotificationPermission(context)
+            if (!notificationsEnabled) {
+                viewModel.showToast("Please enable notifications for ZENO STORE in phone Settings.")
+            }
+        }
+    }
+
+    // Automatically prompt to enable notifications upon entering the app
+    LaunchedEffect(Unit) {
+        ChatNotificationHelper.ensureChannel(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !ChatNotificationHelper.hasNotificationPermission(context)
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    LaunchedEffect(openChatRequested) {
+        if (openChatRequested) {
+            viewModel.selectTab(ZenoTab.CHAT)
+            onConsumeOpenChat()
+        }
+    }
+
+    LaunchedEffect(toast) {
+        val msg = toast
+        if (!msg.isNullOrBlank()) {
             snackbarHostState.showSnackbar(msg)
             viewModel.consumeToast()
         }
     }
 
-    val showBottomBar = currentScreen in setOf(
-        AppScreen.HOME,
-        AppScreen.HISTORY,
-        AppScreen.TOOLS,
-        AppScreen.SETTINGS
-    )
+    val isOnMainTabs = currentScreen is ZenoScreen.MainTabs
+    val activeTab = (currentScreen as? ZenoScreen.MainTabs)?.tab ?: ZenoTab.HOME
 
-    val modelDisplayName = AiModels.resolve(settings.selectedModelId).displayName
-
-    SandipAiTheme(darkTheme = settings.darkMode) {
-        val tokens = SandipTheme.tokens
-        ModalNavigationDrawer(
-            drawerState = drawerState,
-            drawerContent = {
-                SandipDrawerContent(
-                    modelLabel = modelDisplayName,
-                    userEmail = user?.email,
-                    isAdmin = viewModel.isAdmin,
-                    onClose = { scope.launch { drawerState.close() } },
-                    onNewChat = {
-                        scope.launch { drawerState.close() }
-                        viewModel.startNewChat(AssistantMode.CHAT, AppScreen.CHAT)
-                    },
-                    onNavigate = { target ->
-                        scope.launch { drawerState.close() }
-                        navigateGuarded(target)
-                    },
-                    onOpenAdmin = if (viewModel.isAdmin) {
-                        {
-                            scope.launch { drawerState.close() }
-                            viewModel.navigateTo(AppScreen.ADMIN)
-                        }
-                    } else null,
-                    onCredits = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = InfoDialogType.CREDITS
-                    },
-                    onAbout = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = InfoDialogType.ABOUT
-                    },
-                    onShare = {
-                        scope.launch { drawerState.close() }
-                        ImageSaver.shareText(
-                            context,
-                            "Check out SANDIP AI — smart assistant for chat, coding, voice, PDF reading, and AI image generation!",
-                            "SANDIP AI"
-                        )
-                    },
-                    onRate = {
-                        scope.launch { drawerState.close() }
-                        val marketIntent = Intent(
-                            Intent.ACTION_VIEW,
-                            Uri.parse("market://details?id=${context.packageName}")
-                        )
-                        try {
-                            context.startActivity(marketIntent)
-                        } catch (_: Exception) {
-                            viewModel.showToast("Thanks for supporting SANDIP AI!")
-                        }
-                    },
-                    onPrivacy = {
-                        scope.launch { drawerState.close() }
-                        activeDialog = InfoDialogType.PRIVACY
-                    },
-                    onReplaySplash = {
-                        scope.launch { drawerState.close() }
-                        onReplaySplash()
-                    },
-                    onLogout = if (user != null) {
-                        {
-                            scope.launch { drawerState.close() }
-                            signOutWithCleanup(credentialManager, scope)
-                        }
-                    } else null
-                )
-            }
-        ) {
-            Scaffold(
-                containerColor = tokens.bgDeep,
-                snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-                bottomBar = {
-                    if (showBottomBar) {
-                        SandipBottomBar(
-                            currentScreen = currentScreen,
-                            onSelectScreen = { viewModel.navigateTo(it) },
-                            onCenterNewChat = {
-                                viewModel.startNewChat(AssistantMode.CHAT, AppScreen.CHAT)
-                            }
-                        )
-                    }
-                }
-            ) { innerPadding ->
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = innerPadding.calculateBottomPadding())
-                ) {
-                    Crossfade(targetState = currentScreen, label = "screen_transition") { screen ->
-                        when (screen) {
-                            AppScreen.HOME -> HomeScreen(
-                                modelDisplayName = modelDisplayName,
-                                isGenerating = isGenerating,
-                                pendingAttachmentName = pendingAttachment?.name,
-                                appConfig = appConfig,
-                                isAdmin = viewModel.isAdmin,
-                                onOpenDrawer = { scope.launch { drawerState.open() } },
-                                onOpenProInfo = {
-                                    if (viewModel.isAdmin) viewModel.navigateTo(AppScreen.ADMIN)
-                                    else activeDialog = InfoDialogType.PRO
-                                },
-                                onNavigate = navigateGuarded,
-                                onStartChatMode = { mode, target ->
-                                    viewModel.startNewChat(mode, target)
-                                },
-                                onSendPrompt = { prompt ->
-                                    viewModel.sendMessage(
-                                        rawPrompt = prompt,
-                                        modeOverride = AssistantMode.CHAT,
-                                        openChatScreen = true
-                                    )
-                                },
-                                onAttachClick = {
-                                    filePickerLauncher.launch(arrayOf("image/*", "application/pdf", "text/*"))
-                                },
-                                onClearAttachment = { viewModel.clearAttachment() }
-                            )
-
-                            AppScreen.CHAT, AppScreen.CODING, AppScreen.PDF_READER -> ChatScreen(
-                                mode = activeMode,
-                                messages = messages,
-                                streamingReply = streamingReply,
-                                isGenerating = isGenerating,
-                                errorMessage = chatError,
-                                pendingAttachmentName = pendingAttachment?.name,
-                                onBack = { viewModel.navigateBack() },
-                                onNewChat = {
-                                    viewModel.startNewChat(activeMode, screen)
-                                },
-                                onSendMessage = { viewModel.sendMessage(it) },
-                                onAttachFile = {
-                                    filePickerLauncher.launch(arrayOf("image/*", "application/pdf", "text/*"))
-                                },
-                                onAttachPdf = {
-                                    pdfPickerLauncher.launch(arrayOf("application/pdf", "text/plain"))
-                                },
-                                onClearAttachment = { viewModel.clearAttachment() },
-                                onDismissError = { viewModel.clearChatError() },
-                                onCopied = { viewModel.showToast("Copied to clipboard") }
-                            )
-
-                            AppScreen.IMAGE_GEN -> ImageGenScreen(
-                                state = imageGenState,
-                                promptHistory = imagePromptsState,
-                                onBack = { viewModel.navigateBack() },
-                                onGenerate = { prompt, style ->
-                                    viewModel.generateImage(prompt, style)
-                                },
-                                onShowToast = { viewModel.showToast(it) }
-                            )
-
-                            AppScreen.VOICE_CHAT -> VoiceChatScreen(
-                                language = settings.language,
-                                userTranscript = voiceUserTranscript,
-                                replyText = voiceReplyText,
-                                isBusy = voiceBusy,
-                                aiError = voiceError,
-                                onBack = { viewModel.navigateBack() },
-                                onQueryReady = { spoken, speakCallback ->
-                                    viewModel.sendVoiceQuery(spoken, speakCallback)
-                                }
-                            )
-
-                            AppScreen.HISTORY -> HistoryScreen(
-                                conversationsState = conversationsState,
-                                onBack = { viewModel.navigateBack() },
-                                onOpenConversation = { viewModel.openConversation(it) },
-                                onDeleteConversation = { viewModel.deleteConversation(it) }
-                            )
-
-                            AppScreen.VOICE_GEN -> VoiceGenScreen(
-                                uiState = voiceGenState,
-                                historyClips = voiceHistory,
-                                previewVoiceId = previewVoiceId,
-                                isWritingScript = voiceScriptBusy,
-                                availableVoices = allVoices,
-                                hasElevenLabsKey = settings.elevenLabsApiKey.isNotBlank(),
-                                onOpenElevenLabsSettings = { viewModel.navigateTo(AppScreen.SETTINGS) },
-                                onBack = { viewModel.navigateBack() },
-                                onGenerateSpeech = { blocks, lang, style, expressiveness, pace ->
-                                    viewModel.generateMultiSpeakerSpeech(
-                                        context = context,
-                                        blocks = blocks,
-                                        languageLabel = lang,
-                                        style = style,
-                                        expressiveness = expressiveness,
-                                        pace = pace
-                                    )
-                                },
-                                onPreviewVoice = { voice, lang, onReady ->
-                                    viewModel.previewVoice(context, voice, lang, onReady)
-                                },
-                                onWriteAiScript = { topic, lang, onResult ->
-                                    viewModel.generateVoiceScript(topic, lang, onResult)
-                                },
-                                onDeleteClip = { viewModel.deleteVoiceClip(it) },
-                                onClearError = { viewModel.clearVoiceGenError() },
-                                onShowToast = { viewModel.showToast(it) }
-                            )
-
-                            AppScreen.TOOLS -> ToolsScreen(
-                                onBack = { viewModel.navigateBack() },
-                                onOpenVoiceGen = { navigateGuarded(AppScreen.VOICE_GEN) },
-                                onLaunchToolPrompt = { presetPrompt ->
-                                    viewModel.startNewChat(AssistantMode.TOOLS, AppScreen.CHAT)
-                                    viewModel.sendMessage(presetPrompt, AssistantMode.TOOLS)
-                                }
-                            )
-
-                            AppScreen.SETTINGS -> SettingsScreen(
-                                settings = settings,
-                                userEmail = user?.email,
-                                onBack = { viewModel.navigateBack() },
-                                onSelectModel = { viewModel.updateModel(it) },
-                                onSelectLanguage = { viewModel.updateLanguage(it) },
-                                onToggleDarkMode = { viewModel.updateDarkMode(it) },
-                                onToggleAutoSave = { viewModel.updateAutoSave(it) },
-                                onToggleNotifications = { viewModel.updateNotifications(it) },
-                                onClearAllData = { viewModel.clearAllData() },
-                                onOpenHelp = { activeDialog = InfoDialogType.HELP },
-                                onOpenAbout = { activeDialog = InfoDialogType.ABOUT },
-                                onOptionalSignIn = if (user == null) {
-                                    {
-                                        onGoogleSignInClicked(
-                                            context = context,
-                                            credentialManager = credentialManager,
-                                            onAuthSuccess = {
-                                                viewModel.showToast("Signed in with Google")
-                                            },
-                                            onAuthError = { msg ->
-                                                viewModel.showToast(msg)
-                                            },
-                                            scope = scope
-                                        )
-                                    }
-                                } else null,
-                                elevenLabsBusy = elevenLabsBusy,
-                                elevenLabsStatus = elevenLabsStatus,
-                                elevenLabsVoiceCount = elevenLabsVoices.size,
-                                onSaveElevenLabsKey = { key -> viewModel.saveAndTestElevenLabsKey(key) },
-                                onClearElevenLabsKey = { viewModel.clearElevenLabsKey() },
-                                onGetElevenLabsKey = {
-                                    try {
-                                        context.startActivity(
-                                            Intent(Intent.ACTION_VIEW, Uri.parse(ELEVENLABS_API_KEYS_URL))
-                                        )
-                                    } catch (_: Exception) {
-                                        viewModel.showToast("Open elevenlabs.io/app/settings/api-keys in your browser")
-                                    }
-                                }
-                            )
-
-                            AppScreen.ADMIN -> {
-                                if (viewModel.isAdmin && user != null) {
-                                    AdminScreen(
-                                        adminEmail = user.email.orEmpty(),
-                                        appConfig = appConfig,
-                                        usersState = adminUsersState,
-                                        isSavingConfig = isSavingAdminConfig,
-                                        onBack = { viewModel.navigateBack() },
-                                        onSaveConfig = { announcement, enabled, voiceEnabled, imageEnabled, maintenance ->
-                                            viewModel.saveAdminConfig(
-                                                announcement = announcement,
-                                                announcementEnabled = enabled,
-                                                voiceStudioEnabled = voiceEnabled,
-                                                imageGenEnabled = imageEnabled,
-                                                maintenanceMode = maintenance
-                                            )
-                                        },
-                                        onDeleteUser = { uid -> viewModel.deleteUserProfile(uid) },
-                                        onOpenFirebaseConsole = {
-                                            try {
-                                                context.startActivity(
-                                                    Intent(
-                                                        Intent.ACTION_VIEW,
-                                                        Uri.parse("https://console.firebase.google.com")
-                                                    )
-                                                )
-                                            } catch (_: Exception) {
-                                                viewModel.showToast("Visit console.firebase.google.com")
-                                            }
-                                        }
-                                    )
-                                } else {
-                                    LaunchedEffect(Unit) {
-                                        viewModel.navigateTo(AppScreen.HOME)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+    // Screen-capture & idea-protection shield (FLAG_SECURE) on Admin Panel & unpublished app screens
+    val shouldProtectScreen = when (currentScreen) {
+        ZenoScreen.AdminDashboard,
+        ZenoScreen.PublishApp,
+        ZenoScreen.MyApps -> true
+        is ZenoScreen.AppDetails -> detailApp?.status != AppStatus.PUBLISHED
+        else -> false
+    }
+    DisposableEffect(shouldProtectScreen, context) {
+        val window = context.findActivity()?.window
+        if (window != null) {
+            if (shouldProtectScreen) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             }
         }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
 
-        activeDialog?.let { type ->
-            if (type == InfoDialogType.CREDITS) {
-                val convList = (conversationsState as? UiState.Success)?.data.orEmpty()
-                val imgList = (imagePromptsState as? UiState.Success)?.data.orEmpty()
-                val totalChats = convList.size
-                val totalMessages = convList.sumOf { it.messageCount.toInt() }
-                val totalImages = imgList.size
-
-                AlertDialog(
-                    onDismissRequest = { activeDialog = null },
-                    containerColor = tokens.panel,
-                    title = {
-                        Column {
-                            Text(
-                                text = "Credits & Usage",
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = tokens.textPrimary
-                            )
-                            Text(
-                                text = "Free Plan Active • ₹0 / No card needed",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = tokens.emerald
-                            )
-                        }
-                    },
-                    text = {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            // Real local usage counters
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                UsageStatBox("Chats", totalChats.toString(), tokens.cyan, Modifier.weight(1f))
-                                UsageStatBox("Messages", totalMessages.toString(), tokens.blue, Modifier.weight(1f))
-                                UsageStatBox("Images", totalImages.toString(), tokens.violet, Modifier.weight(1f))
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = tokens.bgDeep,
-                                border = BorderStroke(1.dp, tokens.border),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Google AI (Chat, Coding, Voice, PDF)",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = tokens.cyan
-                                    )
-                                    Text(
-                                        text = "No paid credit balance is used here — it runs on Firebase's built-in free quota. Tap Check Quota to inspect cloud usage in Firebase Console.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = tokens.textMuted
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = tokens.bgDeep,
-                                border = BorderStroke(1.dp, tokens.border),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "AI Image Generator (Pollinations.ai)",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                        color = tokens.violet
-                                    )
-                                    Text(
-                                        text = "Free endpoint with no account or credit meter. If traffic is high, simply try again after a short wait.",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = tokens.textMuted
-                                    )
-                                }
-                            }
-                        }
-                    },
-                    dismissButton = {
-                        TextButton(
-                            onClick = {
-                                try {
-                                    val browserIntent = Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse("https://console.firebase.google.com")
-                                    )
-                                    context.startActivity(browserIntent)
-                                } catch (_: Exception) {
-                                    viewModel.showToast("Visit console.firebase.google.com to view usage")
-                                }
-                            }
-                        ) {
-                            Text("Check Quota", color = tokens.emerald)
-                        }
-                    },
-                    confirmButton = {
-                        TextButton(onClick = { activeDialog = null }) {
-                            Text("Got it", color = tokens.cyan)
-                        }
-                    }
-                )
-            } else {
-                val (title, body) = when (type) {
-                    InfoDialogType.ABOUT -> "About SANDIP AI" to
-                        "SANDIP AI v1.0 is your all-in-one personal assistant for streaming AI chat, coding help, voice conversations, PDF & image analysis, and AI image generation."
-                    InfoDialogType.PRIVACY -> "Privacy Policy" to
-                        "Your conversations and image prompts are saved locally on your device. You can disable auto-save or permanently erase all stored data anytime from Settings."
-                    InfoDialogType.HELP -> "Help & Support" to
-                        "• Tap the paperclip icon to attach PDFs or images.\n• Use Voice Chat for hands-free spoken replies.\n• Powered by Google AI across all tools with no API key required."
-                    InfoDialogType.PRO -> "SANDIP AI Pro" to
-                        "Pro Plan Active — enjoy full access to AI Chat, Voice Chat, PDF Reader, Coding Assistant, Tools, and AI Image Generation."
-                    InfoDialogType.CREDITS -> "" to ""
-                }
-                AlertDialog(
-                    onDismissRequest = { activeDialog = null },
-                    containerColor = tokens.panel,
-                    title = { Text(title, color = tokens.textPrimary) },
-                    text = { Text(body, color = tokens.textMuted) },
-                    confirmButton = {
-                        TextButton(onClick = { activeDialog = null }) {
-                            Text("Got it", color = tokens.cyan)
-                        }
-                    }
+    LaunchedEffect(viewModel) {
+        viewModel.incomingChatAlert.collect { incoming ->
+            val currentlyViewingChat = isAppInForeground &&
+                (viewModel.currentScreen.value as? ZenoScreen.MainTabs)?.tab == ZenoTab.CHAT
+            if (!currentlyViewingChat) {
+                ChatNotificationHelper.showNewMessageNotification(
+                    context = context,
+                    messageId = incoming.id,
+                    senderName = incoming.senderName,
+                    messageText = incoming.text
                 )
             }
         }
     }
-}
 
-@Composable
-private fun UsageStatBox(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    val tokens = SandipTheme.tokens
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(accent.copy(alpha = 0.2f), tokens.bgDeep)
-                )
+    // Navigate back to Home tab if user presses Back on another main tab
+    BackHandler(enabled = isOnMainTabs && activeTab != ZenoTab.HOME) {
+        viewModel.selectTab(ZenoTab.HOME)
+    }
+
+    Scaffold(
+        containerColor = tokens.bg,
+        contentWindowInsets = if (currentScreen == ZenoScreen.AdminDashboard) {
+            WindowInsets(0, 0, 0, 0)
+        } else {
+            ScaffoldDefaults.contentWindowInsets
+        },
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.imePadding()
             )
-            .padding(vertical = 10.dp, horizontal = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-            color = accent
+        },
+        topBar = {
+            if (isOnMainTabs) {
+                ZenoTopBar(
+                    unreadCount = unreadNotificationsCount,
+                    profile = userProfile,
+                    googlePhotoUrl = googlePhotoUrl,
+                    onNotificationsClick = { viewModel.navigateTo(ZenoScreen.Notifications) },
+                    onProfileClick = { showAccountSheet = true }
+                )
+            }
+        },
+        bottomBar = {
+            if (isOnMainTabs) {
+                ZenoBottomBar(
+                    selectedTab = activeTab,
+                    unreadChatCount = unreadChatCount,
+                    onSelectTab = { tab -> viewModel.selectTab(tab) }
+                )
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            Crossfade(
+                targetState = currentScreen,
+                animationSpec = tween(200),
+                label = "zeno_screen_transition"
+            ) { screen ->
+                when (screen) {
+                    is ZenoScreen.MainTabs -> when (screen.tab) {
+                        ZenoTab.HOME -> HomeStoreScreen(
+                            apps = publishedApps,
+                            config = storeConfig,
+                            searchQuery = searchQuery,
+                            onSearchChange = viewModel::updateSearchQuery,
+                            onExploreGames = { viewModel.selectTab(ZenoTab.GAMES) },
+                            onExploreApps = { viewModel.selectTab(ZenoTab.APPS) },
+                            onOpenApp = { app -> viewModel.navigateTo(ZenoScreen.AppDetails(app.id)) }
+                        )
+
+                        ZenoTab.CHAT -> CommunityChatScreen(
+                            messages = chatMessages,
+                            currentUid = viewModel.currentUid,
+                            isSuperAdmin = viewModel.isSuperAdmin,
+                            isSending = isSendingChat,
+                            chatError = chatError,
+                            notificationsEnabled = notificationsEnabled,
+                            onEnableNotifications = requestNotifications,
+                            onSignInClick = onSignIn,
+                            onSendMessage = { text, onSent ->
+                                viewModel.sendChatMessage(
+                                    text = text,
+                                    fallbackPhotoUrl = googlePhotoUrl.orEmpty(),
+                                    onSent = onSent
+                                )
+                            },
+                            onDeleteMessage = viewModel::deleteChatMessage
+                        )
+
+                        ZenoTab.GAMES, ZenoTab.APPS, ZenoTab.OFFERS -> CatalogTabScreen(
+                            tab = screen.tab,
+                            apps = publishedApps,
+                            adminCategories = categories,
+                            searchQuery = searchQuery,
+                            onSearchChange = viewModel::updateSearchQuery,
+                            onOpenApp = { app -> viewModel.navigateTo(ZenoScreen.AppDetails(app.id)) }
+                        )
+                    }
+
+                    is ZenoScreen.AppDetails -> AppDetailsScreen(
+                        app = detailApp,
+                        isNotFound = detailNotFound,
+                        screenshots = detailScreenshots,
+                        reviews = detailReviews,
+                        downloadProgress = downloadProgress,
+                        isSignedIn = userEmail != null,
+                        isSuperAdmin = viewModel.isSuperAdmin,
+                        onBack = { viewModel.navigateBack() },
+                        onDownloadClick = { app -> viewModel.downloadApk(context, app) },
+                        onSubmitReview = { rating, comment ->
+                            viewModel.submitReview(screen.appId, rating, comment)
+                        },
+                        onSubmitReport = viewModel::submitReport,
+                        onAdminSetStatus = viewModel::adminSetAppStatus,
+                        onShowToast = viewModel::showToast
+                    )
+
+                    ZenoScreen.PublishApp -> PublishAppScreen(
+                        isSignedIn = userEmail != null,
+                        defaultEmail = userEmail.orEmpty(),
+                        adminCategories = categories,
+                        isSubmitting = isSubmittingApp,
+                        uploadProgress = uploadProgress,
+                        reviewTargetText = storeConfig.reviewTargetMinutes,
+                        submitError = publishError,
+                        onDismissError = viewModel::clearPublishError,
+                        onBack = { viewModel.navigateBack() },
+                        onSignInClick = onSignIn,
+                        onShowToast = viewModel::showToast,
+                        onSubmit = { name, shortDesc, fullDesc, category, isGame, version, privacyUrl, contactEmail, iconUri, screenshotUris, selectedApk ->
+                            viewModel.publishApp(
+                                context = context,
+                                name = name,
+                                shortDescription = shortDesc,
+                                fullDescription = fullDesc,
+                                category = category,
+                                isGame = isGame,
+                                version = version,
+                                privacyPolicyUrl = privacyUrl,
+                                contactEmail = contactEmail,
+                                iconUri = iconUri,
+                                screenshotUris = screenshotUris,
+                                selectedApk = selectedApk,
+                                onSuccess = {
+                                    viewModel.navigateBack()
+                                    viewModel.navigateTo(ZenoScreen.MyApps)
+                                }
+                            )
+                        }
+                    )
+
+                    ZenoScreen.MyApps -> MyAppsScreen(
+                        myApps = myApps,
+                        onBack = { viewModel.navigateBack() },
+                        onOpenApp = { app -> viewModel.navigateTo(ZenoScreen.AppDetails(app.id)) },
+                        onDeleteDraft = viewModel::deleteMyDraftApp,
+                        onPublishNew = { viewModel.navigateTo(ZenoScreen.PublishApp) }
+                    )
+
+                    ZenoScreen.Downloads -> DownloadsScreen(
+                        records = downloads,
+                        onBack = { viewModel.navigateBack() }
+                    )
+
+                    ZenoScreen.Notifications -> NotificationsScreen(
+                        notifications = notifications,
+                        onBack = { viewModel.navigateBack() }
+                    )
+
+                    ZenoScreen.Profile -> ProfileScreen(
+                        profile = userProfile,
+                        userEmail = userEmail,
+                        googlePhotoUrl = googlePhotoUrl,
+                        isSuperAdmin = viewModel.isSuperAdmin,
+                        onBack = { viewModel.navigateBack() },
+                        onSave = { name, uri -> viewModel.updateProfile(context, name, uri) },
+                        onSignIn = onSignIn,
+                        onSignOut = {
+                            onSignOut()
+                            viewModel.navigateBack()
+                        }
+                    )
+
+                    ZenoScreen.Settings -> SettingsInfoScreen(
+                        reviewTarget = storeConfig.reviewTargetMinutes,
+                        isSuperAdmin = viewModel.isSuperAdmin,
+                        notificationsEnabled = notificationsEnabled,
+                        onEnableNotifications = requestNotifications,
+                        onOpenDownloads = { viewModel.navigateTo(ZenoScreen.Downloads) },
+                        onOpenAdmin = {
+                            if (viewModel.isSuperAdmin) {
+                                viewModel.navigateTo(ZenoScreen.AdminDashboard)
+                            }
+                        },
+                        onBack = { viewModel.navigateBack() }
+                    )
+
+                    ZenoScreen.AdminDashboard -> AdminDashboardScreen(
+                        isSuperAdmin = viewModel.isSuperAdmin,
+                        isBusy = isAdminBusy,
+                        apps = adminApps,
+                        users = adminUsers,
+                        reports = adminReports,
+                        categories = categories,
+                        notifications = notifications,
+                        config = storeConfig,
+                        adminProfile = userProfile,
+                        adminPhotoUrl = googlePhotoUrl,
+                        onBack = { viewModel.navigateBack() },
+                        onOpenNotifications = { viewModel.navigateTo(ZenoScreen.Notifications) },
+                        onOpenProfile = { viewModel.navigateTo(ZenoScreen.Profile) },
+                        onSelectStoreTab = { tab -> viewModel.selectTab(tab) },
+                        onOpenApp = { app -> viewModel.navigateTo(ZenoScreen.AppDetails(app.id)) },
+                        onSetAppStatus = viewModel::adminSetAppStatus,
+                        onToggleOffer = viewModel::adminToggleOffer,
+                        onDeleteApp = viewModel::adminRemoveAppPermanently,
+                        onToggleSuspendUser = viewModel::adminToggleSuspendUser,
+                        onSaveConfig = viewModel::adminSaveConfig,
+                        onAddCategory = viewModel::adminAddCategory,
+                        onDeleteCategory = viewModel::adminDeleteCategory,
+                        onBroadcastNotification = viewModel::adminBroadcastNotification,
+                        onResolveReport = viewModel::adminResolveReport
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAccountSheet) {
+        AccountMenuBottomSheet(
+            profile = userProfile,
+            userEmail = userEmail,
+            googlePhotoUrl = googlePhotoUrl,
+            isSuperAdmin = viewModel.isSuperAdmin,
+            unreadCount = unreadNotificationsCount,
+            onDismiss = { showAccountSheet = false },
+            onManageProfile = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.Profile)
+            },
+            onOpenMyApps = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.MyApps)
+            },
+            onOpenDownloads = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.Downloads)
+            },
+            onOpenNotifications = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.Notifications)
+            },
+            onOpenSettings = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.Settings)
+            },
+            onOpenHelp = {
+                showAccountSheet = false
+                showHelpDialog = true
+            },
+            onPublishApp = {
+                showAccountSheet = false
+                viewModel.navigateTo(ZenoScreen.PublishApp)
+            },
+            onSignIn = {
+                showAccountSheet = false
+                onSignIn()
+            },
+            onSignOut = {
+                showAccountSheet = false
+                onSignOut()
+            }
         )
-        Spacer(modifier = Modifier.height(2.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = tokens.textMuted
+    }
+
+    if (showHelpDialog) {
+        AlertDialog(
+            onDismissRequest = { showHelpDialog = false },
+            title = { Text("Help & Feedback") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "$STORE_NAME reviews every submitted app manually before publishing. Target review time is ${storeConfig.reviewTargetMinutes}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary
+                    )
+                    Text(
+                        text = "Every APK download is checked using SHA-256 integrity verification.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tokens.textSecondary
+                    )
+                    Text(
+                        text = "Support: $SUPER_ADMIN_EMAIL",
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = tokens.green
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showHelpDialog = false }) { Text("Close") }
+            }
         )
     }
 }

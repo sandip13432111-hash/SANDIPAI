@@ -1,6 +1,6 @@
 {
-  "name": "SANDIP AI",
-  "description": "Smart AI assistant featuring chat, image generation, voice chat, PDF reading, and coding tools.",
+  "name": "ZENO STORE",
+  "description": "Google Play Store inspired Android app store with Google Sign-In, app publishing & review workflow, APK downloads with SHA-256 verification, and Super Admin dashboard.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

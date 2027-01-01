@@ -1,7 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <cache-path name="shared_images" path="images/" />
-    <cache-path name="voice_studio" path="voice_studio/" />
-    <external-files-path name="music_exports" path="Music/" />
-    <files-path name="internal_exports" path="." />
+    <files-path name="zeno_downloads" path="zeno_downloads/" />
 </paths>

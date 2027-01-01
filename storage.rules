@@ -1,0 +1,39 @@
+rules_version = '2';
+
+// Copy & paste these rules into Firebase Console -> Storage -> Rules
+// Project ID: gen-lang-client-0630764088
+// Bucket: gen-lang-client-0630764088.firebasestorage.app
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // Deny everything by default
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isSuperAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'sandip13432111@gmail.com';
+    }
+
+    // ZENO STORE APK uploads (up to 2 GB per APK, owner-only write, no public listing/HTML uploads)
+    match /apps/{ownerId}/{appId}/{fileName} {
+      allow get: if isSignedIn();
+      allow list: if isSuperAdmin() || (isSignedIn() && request.auth.uid == ownerId);
+      allow create, update: if isSignedIn()
+        && request.auth.uid == ownerId
+        && request.resource.size > 0
+        && request.resource.size <= 2 * 1024 * 1024 * 1024
+        && fileName.matches('.*\\.[aA][pP][kK]$')
+        && (request.resource.contentType == null
+          || (!request.resource.contentType.matches('.*html.*')
+            && !request.resource.contentType.matches('text/.*')));
+      allow delete: if isSuperAdmin() || (isSignedIn() && request.auth.uid == ownerId);
+    }
+  }
+}

@@ -1,7 +1,6 @@
 package com.example.ui.theme
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,125 +9,66 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 @Immutable
-data class SandipTokens(
-    val isDark: Boolean,
-    val bgDeep: Color,
-    val panel: Color,
-    val panelElevated: Color,
-    val border: Color,
-    val cyan: Color,
-    val blue: Color,
-    val violet: Color,
-    val magenta: Color,
-    val gold: Color,
-    val emerald: Color,
-    val rose: Color,
-    val amber: Color,
-    val textPrimary: Color,
-    val textMuted: Color,
-    val danger: Color
-) {
-    val rainbowSpectrum: List<Color>
-        get() = listOf(cyan, blue, violet, magenta, rose, amber, gold, emerald)
-}
-
-private val DarkTokens = SandipTokens(
-    isDark = true,
-    bgDeep = SandipBgDark,
-    panel = SandipPanelDark,
-    panelElevated = SandipPanelElevatedDark,
-    border = SandipLineDark,
-    cyan = SandipCyan,
-    blue = SandipBlue,
-    violet = SandipViolet,
-    magenta = SandipMagenta,
-    gold = SandipGold,
-    emerald = SandipEmerald,
-    rose = SandipRose,
-    amber = SandipAmber,
-    textPrimary = SandipTextDark,
-    textMuted = SandipMutedDark,
-    danger = SandipErrorRed
+data class ZenoTokens(
+    val bg: Color = ZenoWhite,
+    val surface: Color = ZenoSurface,
+    val surfaceVariant: Color = ZenoSurfaceVariant,
+    val border: Color = ZenoOutline,
+    val green: Color = ZenoGreen,
+    val greenBright: Color = ZenoGreenBright,
+    val greenSoft: Color = ZenoGreenSoft,
+    val textPrimary: Color = ZenoTextPrimary,
+    val textSecondary: Color = ZenoTextSecondary,
+    val blue: Color = ZenoBlue,
+    val blueSoft: Color = ZenoBlueSoft,
+    val yellow: Color = ZenoYellow,
+    val amber: Color = ZenoAmber,
+    val amberSoft: Color = ZenoAmberSoft,
+    val red: Color = ZenoRed,
+    val redSoft: Color = ZenoRedSoft,
+    val purple: Color = ZenoPurple,
+    val purpleSoft: Color = ZenoPurpleSoft,
+    val splashDeep: Color = ZenoSplashDeep,
+    val splashTeal: Color = ZenoSplashTeal,
+    val mintGlow: Color = ZenoMintGlow,
+    val aquaGlow: Color = ZenoAquaGlow
 )
 
-private val LightTokens = SandipTokens(
-    isDark = false,
-    bgDeep = SandipBgLight,
-    panel = SandipPanelLight,
-    panelElevated = SandipPanelElevatedLight,
-    border = SandipLineLight,
-    cyan = Color(0xFF00A8C6),
-    blue = Color(0xFF3B5BDB),
-    violet = Color(0xFF7C3AED),
-    magenta = Color(0xFFE0188F),
-    gold = Color(0xFFF59F00),
-    emerald = Color(0xFF0CA678),
-    rose = Color(0xFFE6396B),
-    amber = Color(0xFFF76707),
-    textPrimary = SandipTextLight,
-    textMuted = SandipMutedLight,
-    danger = Color(0xFFE03131)
-)
+val LocalZenoTokens = staticCompositionLocalOf { ZenoTokens() }
 
-val LocalSandipTokens = staticCompositionLocalOf { DarkTokens }
-
-private val DarkColorScheme = darkColorScheme(
-    primary = SandipViolet,
+private val ZenoLightColorScheme = lightColorScheme(
+    primary = ZenoGreen,
     onPrimary = Color.White,
-    primaryContainer = SandipPanelElevatedDark,
-    onPrimaryContainer = SandipTextDark,
-    secondary = SandipCyan,
-    onSecondary = SandipBgDark,
-    tertiary = SandipMagenta,
-    onTertiary = Color.White,
-    background = SandipBgDark,
-    onBackground = SandipTextDark,
-    surface = SandipPanelDark,
-    onSurface = SandipTextDark,
-    surfaceVariant = SandipPanelElevatedDark,
-    onSurfaceVariant = SandipMutedDark,
-    outline = SandipLineDark,
-    error = SandipErrorRed,
-    onError = Color.White
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = Color(0xFF7C3AED),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFECE0FF),
-    onPrimaryContainer = SandipTextLight,
-    secondary = Color(0xFF00A8C6),
+    primaryContainer = ZenoGreenSoft,
+    onPrimaryContainer = ZenoGreenDark,
+    secondary = ZenoGreenBright,
     onSecondary = Color.White,
-    tertiary = Color(0xFFE0188F),
+    secondaryContainer = ZenoGreenSoft,
+    onSecondaryContainer = ZenoGreenDark,
+    tertiary = ZenoBlue,
     onTertiary = Color.White,
-    background = SandipBgLight,
-    onBackground = SandipTextLight,
-    surface = SandipPanelLight,
-    onSurface = SandipTextLight,
-    surfaceVariant = SandipPanelElevatedLight,
-    onSurfaceVariant = SandipMutedLight,
-    outline = SandipLineLight,
-    error = Color(0xFFE03131),
+    background = ZenoWhite,
+    onBackground = ZenoTextPrimary,
+    surface = ZenoWhite,
+    onSurface = ZenoTextPrimary,
+    surfaceVariant = ZenoSurface,
+    onSurfaceVariant = ZenoTextSecondary,
+    outline = ZenoOutline,
+    error = ZenoRed,
     onError = Color.White
 )
 
-object SandipTheme {
-    val tokens: SandipTokens
+object ZenoTheme {
+    val tokens: ZenoTokens
         @Composable
-        get() = LocalSandipTokens.current
+        get() = LocalZenoTokens.current
 }
 
 @Composable
-fun SandipAiTheme(
-    darkTheme: Boolean = true,
-    content: @Composable () -> Unit
-) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
-    val tokens = if (darkTheme) DarkTokens else LightTokens
-
-    CompositionLocalProvider(LocalSandipTokens provides tokens) {
+fun ZenoStoreTheme(content: @Composable () -> Unit) {
+    CompositionLocalProvider(LocalZenoTokens provides ZenoTokens()) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = ZenoLightColorScheme,
             typography = Typography,
             content = content
         )

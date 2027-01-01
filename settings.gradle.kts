@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "SANDIP AI"
+rootProject.name = "ZENO STORE"
 
 include(":app")
